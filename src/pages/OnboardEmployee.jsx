@@ -47,6 +47,7 @@ const OnboardEmployee = () => {
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     const userRoleObj = roles.find(r => r.id == currentUser.role);
+    const isSuperAdmin = Number(userRoleObj?.hierarchy_level ?? currentUser?.hierarchy_level) === 0;
 
     // Form State
     const [formData, setFormData] = useState({
@@ -881,7 +882,7 @@ const OnboardEmployee = () => {
 
             {/* Mode Selection Screen */}
             {!id && !onboardingMode && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12 max-w-6xl mx-auto">
+                <div className={`grid grid-cols-1 ${isSuperAdmin ? 'md:grid-cols-3 max-w-6xl' : 'md:grid-cols-2 max-w-4xl'} gap-8 mt-12 mx-auto`}>
                     <button
                         onClick={() => { setOnboardingMode('manual'); setActiveTab('personal'); }}
                         className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-indigo-600 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
@@ -904,20 +905,22 @@ const OnboardEmployee = () => {
                         <p className="text-slate-500 text-center text-sm font-medium">Generate a secure link and email it to the candidate so they can fill their own details.</p>
                     </button>
 
-                    <button
-                        onClick={() => {
-                            setBulkFile(null);
-                            setBulkUploadSummary(null);
-                            setIsBulkUploadModalOpen(true);
-                        }}
-                        className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-amber-500 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
-                    >
-                        <div className="w-20 h-20 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
-                            <LuFileUp size={40} />
-                        </div>
-                        <h3 className="text-xl font-black text-slate-800 mb-3 text-center">Bulk Import Users</h3>
-                        <p className="text-slate-500 text-center text-sm font-medium">Upload a CSV file containing user credentials to sync them from ABIS to WorkPulse in bulk.</p>
-                    </button>
+                    {isSuperAdmin && (
+                        <button
+                            onClick={() => {
+                                setBulkFile(null);
+                                setBulkUploadSummary(null);
+                                setIsBulkUploadModalOpen(true);
+                            }}
+                            className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-amber-500 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
+                        >
+                            <div className="w-20 h-20 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
+                                <LuFileUp size={40} />
+                            </div>
+                            <h3 className="text-xl font-black text-slate-800 mb-3 text-center">Bulk Import Users</h3>
+                            <p className="text-slate-500 text-center text-sm font-medium">Upload a CSV file containing user credentials to sync them from ABIS to WorkPulse in bulk.</p>
+                        </button>
+                    )}
                 </div>
             )}
 
