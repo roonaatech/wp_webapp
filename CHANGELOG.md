@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.11](https://github.com/roonaatech/wp_webapp/compare/v2.19.10...v2.19.11) (2026-12-04)
+
+
+### Features
+
+* restrict bulk import users option to super admins in onboarding mode selection ([5faa31b](https://github.com/roonaatech/wp_webapp/commit/5faa31bfb1270bcd2a76da3908e1f96f56efebe5))
+
 ### [2.19.10](https://github.com/roonaatech/wp_webapp/compare/v2.19.9...v2.19.10) (2026-11-13)
 
 
