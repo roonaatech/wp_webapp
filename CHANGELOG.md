@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.14](https://github.com/roonaatech/wp_webapp/compare/v2.19.13...v2.19.14) (2026-12-19)
+
+
+### Styles
+
+* increase font size and add leading-none to user avatar initial in Header ([f585e6d](https://github.com/roonaatech/wp_webapp/commit/f585e6dd108693d2baed5a01b8a530070fa9b9d8))
+
 ### [2.19.13](https://github.com/roonaatech/wp_webapp/compare/v2.19.12...v2.19.13) (2026-12-19)
 
 
