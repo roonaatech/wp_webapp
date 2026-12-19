@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.13](https://github.com/roonaatech/wp_webapp/compare/v2.19.12...v2.19.13) (2026-12-19)
+
+
+### Features
+
+* implement granular role-based access control and widget visibility on dashboard ([4dc6448](https://github.com/roonaatech/wp_webapp/commit/4dc64484b81e45b73b91a1301917975aca781954))
+
 ### [2.19.12](https://github.com/roonaatech/wp_webapp/compare/v2.19.11...v2.19.12) (2026-12-19)
 
 ### [2.19.11](https://github.com/roonaatech/wp_webapp/compare/v2.19.10...v2.19.11) (2026-12-04)
