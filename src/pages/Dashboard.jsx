@@ -15,7 +15,23 @@ import DateFilterInput from '../components/DateFilterInput';
 import OnDutyLocationMap from '../components/OnDutyLocationMap';
 import { calculateLeaveDays, formatLeaveDuration } from '../utils/dateUtils';
 import { formatInTimezone, formatTimeOnly, formatDateOnly, getCurrentInAppTimezone, parseAppTimezone } from '../utils/timezone.util';
-import { canApproveLeave, canApproveOnDuty, canManageUsers, canViewBirthdays, canViewAnniversaries, canViewDashboard, fetchRoles } from '../utils/roleUtils';
+import {
+    canApproveLeave,
+    canApproveOnDuty,
+    canApproveTimeOff,
+    canManageUsers,
+    canAccessUsersPage,
+    canManageActiveOnDuty,
+    canManageOnboarding,
+    canManageHolidays,
+    canViewReports,
+    canViewAttendanceReport,
+    canManageAttendance,
+    canViewBirthdays,
+    canViewAnniversaries,
+    canViewDashboard,
+    fetchRoles
+} from '../utils/roleUtils';
 import { isAttendanceEnabled } from '../utils/attendanceConfig';
 import {
     FiAlertTriangle, FiGift, FiSend, FiAward, FiCalendar, FiZap,
@@ -138,6 +154,37 @@ const Dashboard = () => {
     }, []);
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+
+    // Role-based widget permissions
+    const canManageStaff = canManageUsers(currentUser.role);
+    const canViewStaff = canAccessUsersPage(currentUser.role);
+    const canApproveL = canApproveLeave(currentUser.role);
+    const canApproveOD = canApproveOnDuty(currentUser.role);
+    const canApproveTO = canApproveTimeOff(currentUser.role);
+    const canApproveAny = canApproveL || canApproveOD || canApproveTO;
+    const canViewAtt = attendanceEnabled && (canViewAttendanceReport(currentUser.role) || canManageAttendance(currentUser.role));
+    const canViewOnDutyData = canApproveOD || canManageActiveOnDuty(currentUser.role);
+    const canViewOnboardingData = canManageOnboarding(currentUser.role) || canManageStaff;
+    const canSeeBirthdays = canViewBirthdays(currentUser.role);
+    const canSeeAnniversaries = canViewAnniversaries(currentUser.role);
+    const canManageHol = canManageHolidays(currentUser.role);
+    const canViewReportsData = canViewReports(currentUser.role);
+    const canViewLeaveStatus = canApproveL || canViewReportsData;
+    const canViewOnDutyStatus = canViewOnDutyData || canViewReportsData;
+    const canViewTimeOffStatus = canApproveTO || canViewReportsData;
+    const canViewLeaveData = canApproveL || canApproveTO || canViewReportsData;
+    const canViewWorkforceLens = canViewStaff || canViewOnboardingData;
+    const canViewAttendanceLens = canViewAtt || canViewOnDutyData;
+    const canViewTrends = canViewAtt || canViewLeaveStatus || canViewOnDutyStatus;
+    const canViewWhosOut = canApproveL || canApproveTO;
+
+    useEffect(() => {
+        if (activeLens === 'workforce' && !canViewWorkforceLens && !canViewAtt) {
+            setActiveLens('overview');
+        } else if (activeLens === 'attendance' && !canViewAttendanceLens) {
+            setActiveLens('overview');
+        }
+    }, [activeLens, canViewWorkforceLens, canViewAttendanceLens, canViewAtt]);
 
     // Open details modal when clicking a card
     const handleOpenDetails = (item, isLeave) => {
@@ -423,10 +470,22 @@ const Dashboard = () => {
     };
 
     const handleRefreshAll = () => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
         fetchDashboardStats(true);
         fetchTrendData(trendDuration, trendStartDate, trendEndDate);
         fetchPendingApprovals();
-        fetchOnLeaveData();
+        if (canManageUsers(user.role)) {
+            fetchIncompleteProfiles();
+        }
+        if (canApproveLeave(user.role)) {
+            fetchOnLeaveData();
+        }
+        if (canViewBirthdays(user.role)) {
+            fetchBirthdays();
+        }
+        if (canViewAnniversaries(user.role)) {
+            fetchAnniversaries();
+        }
         fetchHolidays();
     };
 
@@ -820,7 +879,25 @@ const Dashboard = () => {
     const recentActivity = workforce.recentActivity || [];
     const upcomingHolidaysList = holidays.length > 0 ? holidays : (workforce.upcomingHolidays || []);
 
-    const totalActionPending = stats.pendingLeaves + stats.pendingOnDuty + stats.pendingTimeOff;
+    const totalActionPending =
+        (canApproveL ? stats.pendingLeaves : 0) +
+        (canApproveOD ? stats.pendingOnDuty : 0) +
+        (canApproveTO ? stats.pendingTimeOff : 0);
+
+    const visibleKpiCount = [
+        canViewStaff,
+        canViewAtt,
+        canViewAtt,
+        canViewStaff || canViewOnDutyData,
+        canApproveL,
+        canApproveAny
+    ].filter(Boolean).length;
+
+    const visibleStatusDoughnutCount = [
+        canViewLeaveStatus,
+        canViewOnDutyStatus,
+        canViewTimeOffStatus
+    ].filter(Boolean).length;
 
     // Chart.js Doughnut configs
     const leaveDoughnutData = {
@@ -998,21 +1075,23 @@ const Dashboard = () => {
                                 {isRefreshing ? 'Refreshing…' : 'Refresh'}
                             </button>
 
-                            <Link
-                                to="/approvals"
-                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-cyan-500/20 active:scale-95"
-                            >
-                                <FiZap className="w-3.5 h-3.5" />
-                                Action Queue ({totalActionPending})
-                            </Link>
+                            {(canApproveLeave(currentUser.role) || canApproveOnDuty(currentUser.role) || canApproveTimeOff(currentUser.role)) && (
+                                <Link
+                                    to="/approvals"
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-cyan-500/20 active:scale-95"
+                                >
+                                    <FiZap className="w-3.5 h-3.5" />
+                                    Action Queue ({totalActionPending})
+                                </Link>
+                            )}
 
-                            {canManageUsers(currentUser.role) && (
+                            {canViewStaff && (
                                 <Link
                                     to="/users"
                                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95"
                                 >
                                     <FiUsers className="w-3.5 h-3.5" />
-                                    Manage Staff
+                                    {canManageStaff ? 'Manage Staff' : 'Staff Directory'}
                                 </Link>
                             )}
                         </div>
@@ -1023,8 +1102,12 @@ const Dashboard = () => {
                         <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar w-full sm:w-auto pb-1 sm:pb-0">
                             {[
                                 { key: 'overview', label: 'Executive Overview', icon: <LuLayoutDashboard className="w-3.5 h-3.5" /> },
-                                { key: 'workforce', label: 'Workforce & People', icon: <FiUsers className="w-3.5 h-3.5" /> },
-                                ...(attendanceEnabled ? [{
+                                ...((canViewWorkforceLens || canViewAtt) ? [{
+                                    key: 'workforce',
+                                    label: 'Workforce & People',
+                                    icon: <FiUsers className="w-3.5 h-3.5" />
+                                }] : []),
+                                ...(canViewAttendanceLens ? [{
                                     key: 'attendance',
                                     label: 'Attendance & Operations',
                                     icon: <FiActivity className="w-3.5 h-3.5" />
@@ -1077,7 +1160,7 @@ const Dashboard = () => {
                 )}
 
                 {/* Incomplete Profiles Banner */}
-                {incompleteProfiles.length > 0 && (
+                {canManageStaff && incompleteProfiles.length > 0 && (
                     <div className="mb-8 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200 rounded-2xl p-5 shadow-sm transition-all hover:shadow-md">
                         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <div className="flex items-start gap-3.5">
@@ -1114,8 +1197,16 @@ const Dashboard = () => {
                     <div className={`transition-all duration-300 ${(approveModal.show || rejectModal.show) ? 'blur-sm' : ''}`}>
 
                         {/* HERO METRICS RIBBON (Top Executive KPI Cards) */}
-                        <div className={`grid grid-cols-1 sm:grid-cols-2 ${attendanceEnabled ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-4'} gap-4 mb-8`}>
+                        {visibleKpiCount > 0 && (
+                        <div className={`grid grid-cols-1 sm:grid-cols-2 ${
+                            visibleKpiCount >= 6 ? 'lg:grid-cols-3 xl:grid-cols-6' :
+                            visibleKpiCount === 5 ? 'lg:grid-cols-3 xl:grid-cols-5' :
+                            visibleKpiCount === 4 ? 'lg:grid-cols-4' :
+                            visibleKpiCount === 3 ? 'lg:grid-cols-3' :
+                            visibleKpiCount === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
+                        } gap-4 mb-8`}>
                             {/* Card 1: Total Headcount */}
+                            {canViewStaff && (
                             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                 <div className="flex items-center justify-between mb-3">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Workforce</span>
@@ -1131,9 +1222,10 @@ const Dashboard = () => {
                                     <span>{totalHeadcount - activeStaff} Inactive</span>
                                 </div>
                             </div>
+                            )}
 
                             {/* Card 2: Today's Attendance Rate */}
-                            {attendanceEnabled && (
+                            {canViewAtt && (
                                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                     <div className="flex items-center justify-between mb-3">
                                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Attendance Rate</span>
@@ -1156,7 +1248,7 @@ const Dashboard = () => {
                             )}
 
                             {/* Card 3: Live In-Office / Active Sessions */}
-                            {attendanceEnabled && (
+                            {canViewAtt && (
                                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                     <div className="flex items-center justify-between mb-3">
                                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Live Active</span>
@@ -1176,6 +1268,7 @@ const Dashboard = () => {
                             )}
 
                             {/* Card 4: Mobility & Remote WFH */}
+                            {(canViewStaff || canViewOnDutyData) && (
                             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                 <div className="flex items-center justify-between mb-3">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Remote & Field</span>
@@ -1184,15 +1277,17 @@ const Dashboard = () => {
                                     </div>
                                 </div>
                                 <div className="text-3xl font-black text-purple-600 tracking-tight">
-                                    {(workModes['Work from home'] || 0) + (stats.activeOnDuty || 0)}
+                                    {(canViewStaff ? (workModes['Work from home'] || 0) : 0) + (canViewOnDutyData ? (stats.activeOnDuty || 0) : 0)}
                                 </div>
                                 <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold mt-2 pt-2 border-t border-slate-50">
-                                    <span>{workModes['Work from home'] || 0} WFH</span>
-                                    <span className="text-purple-700 font-bold">{stats.activeOnDuty || 0} On-Duty</span>
+                                    {canViewStaff && <span>{workModes['Work from home'] || 0} WFH</span>}
+                                    {canViewOnDutyData && <span className="text-purple-700 font-bold">{stats.activeOnDuty || 0} On-Duty</span>}
                                 </div>
                             </div>
+                            )}
 
                             {/* Card 5: Who's Away Today */}
+                            {canApproveL && (
                             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                 <div className="flex items-center justify-between mb-3">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Out Today</span>
@@ -1208,8 +1303,10 @@ const Dashboard = () => {
                                     <span>{onLeaveData.tomorrow?.length || 0} Tomorrow</span>
                                 </div>
                             </div>
+                            )}
 
                             {/* Card 6: Action Queue (Pending) */}
+                            {canApproveAny && (
                             <div className="bg-white rounded-2xl p-5 border border-orange-100 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 group">
                                 <div className="flex items-center justify-between mb-3">
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-orange-500">Action Queue</span>
@@ -1221,15 +1318,17 @@ const Dashboard = () => {
                                     {totalActionPending}
                                 </div>
                                 <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold mt-2 pt-2 border-t border-orange-50">
-                                    <span>{stats.pendingLeaves} L</span>
-                                    <span>{stats.pendingOnDuty} OD</span>
-                                    <span>{stats.pendingTimeOff} TO</span>
+                                    {canApproveL && <span>{stats.pendingLeaves} L</span>}
+                                    {canApproveOD && <span>{stats.pendingOnDuty} OD</span>}
+                                    {canApproveTO && <span>{stats.pendingTimeOff} TO</span>}
                                 </div>
                             </div>
+                            )}
                         </div>
+                        )}
 
                         {/* Birthdays Today Hero Banner (if any) */}
-                        {!birthdaysLoading && birthdays.length > 0 && (
+                        {canSeeBirthdays && !birthdaysLoading && birthdays.length > 0 && (
                             <div className="mb-8">
                                 <div className="overflow-hidden rounded-2xl border-2 border-pink-200/60 bg-white shadow-sm hover:shadow-md transition-all">
                                     <div className="relative overflow-hidden bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 px-5 py-2.5 text-white">
@@ -1301,7 +1400,7 @@ const Dashboard = () => {
                         )}
 
                         {/* Work Anniversaries Today Hero Banner (if any) */}
-                        {!anniversariesLoading && anniversaries.length > 0 && (
+                        {canSeeAnniversaries && !anniversariesLoading && anniversaries.length > 0 && (
                             <div className="mb-8">
                                 <div className="overflow-hidden rounded-2xl border-2 border-emerald-200/60 bg-white shadow-sm hover:shadow-md transition-all">
                                     <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-500 px-5 py-2.5 text-white">
@@ -1373,7 +1472,7 @@ const Dashboard = () => {
                         )}
 
                         {/* PENDING APPROVALS CAROUSEL */}
-                        {!pendingApprovalsLoading && pendingApprovals.length > 0 && (
+                        {canApproveAny && !pendingApprovalsLoading && pendingApprovals.length > 0 && (
                             <div className="mb-10">
                                 <div className="flex items-center justify-between mb-4">
                                     <div className="flex items-center gap-2.5">
@@ -1470,7 +1569,7 @@ const Dashboard = () => {
                         {/* =========================================================================
                             LENS 1: EXECUTIVE OVERVIEW (Analytics Trend + Who's Out + Live Stream)
                         ========================================================================= */}
-                        {(activeLens === 'overview' || activeLens === 'attendance') && (
+                        {canViewTrends && (activeLens === 'overview' || activeLens === 'attendance') && (
                             <div className="mb-10">
                                 <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-100 shadow-sm mb-8">
                                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
@@ -1607,11 +1706,15 @@ const Dashboard = () => {
                                                     }}
                                                 />
                                                 <Legend wrapperStyle={{ paddingTop: '14px', fontSize: '12px', fontWeight: 'bold' }} />
-                                                {attendanceEnabled && (
+                                                {canViewAtt && (
                                                     <Area type="monotone" dataKey="attendance" name="Staff Present" stroke="#0ea5e9" strokeWidth={2.5} fillOpacity={1} fill="url(#colorAttendance)" />
                                                 )}
-                                                <Area type="monotone" dataKey="leaves" name="Approved Leaves" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorLeaves)" />
-                                                <Area type="monotone" dataKey="onDuty" name="On-Duty Approvals" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorOnDuty)" />
+                                                {canViewLeaveStatus && (
+                                                    <Area type="monotone" dataKey="leaves" name="Approved Leaves" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorLeaves)" />
+                                                )}
+                                                {canViewOnDutyStatus && (
+                                                    <Area type="monotone" dataKey="onDuty" name="On-Duty Approvals" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#colorOnDuty)" />
+                                                )}
                                             </AreaChart>
                                         </ResponsiveContainer>
                                     </div>
@@ -1622,7 +1725,7 @@ const Dashboard = () => {
                         {/* =========================================================================
                             LENS 2: PEOPLE & WORKFORCE (Work Modes, Gender Diversity, Smart Badges, Onboarding)
                         ========================================================================= */}
-                        {(activeLens === 'overview' || activeLens === 'workforce') && (
+                        {(canViewWorkforceLens || canViewAtt) && (activeLens === 'overview' || activeLens === 'workforce') && (
                             <div className="mb-10">
                                 <div className="flex items-center gap-2.5 mb-5">
                                     <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
@@ -1634,8 +1737,12 @@ const Dashboard = () => {
                                     </div>
                                 </div>
 
-                                <div className={`grid grid-cols-1 md:grid-cols-2 ${attendanceEnabled ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-5 mb-6`}>
+                                <div className={`grid grid-cols-1 md:grid-cols-2 ${(() => {
+                                    const count = (canViewStaff ? 2 : 0) + (canViewAtt ? 1 : 0) + (canViewOnboardingData ? 1 : 0);
+                                    return count >= 4 ? 'lg:grid-cols-4' : count === 3 ? 'lg:grid-cols-3' : count === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-1';
+                                })()} gap-5 mb-6`}>
                                     {/* Work Mode Card */}
+                                    {canViewStaff && (
                                     <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
                                         <div>
                                             <div className="flex items-center justify-between mb-3">
@@ -1675,8 +1782,10 @@ const Dashboard = () => {
                                             </div>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* Gender Diversity Card */}
+                                    {canViewStaff && (
                                     <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
                                         <div>
                                             <div className="flex items-center justify-between mb-2">
@@ -1702,9 +1811,10 @@ const Dashboard = () => {
                                             </div>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* Attendance, Absents & Leaves Dynamics */}
-                                    {attendanceEnabled && (
+                                    {canViewAtt && (
                                         <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
                                             <div>
                                                 <div className="flex items-center justify-between mb-3">
@@ -1803,6 +1913,7 @@ const Dashboard = () => {
                                     )}
 
                                     {/* Talent Onboarding Pipeline */}
+                                    {canViewOnboardingData && (
                                     <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-xs flex flex-col justify-between">
                                         <div>
                                             <div className="flex items-center justify-between mb-3">
@@ -1829,10 +1940,11 @@ const Dashboard = () => {
                                             <span className="font-black text-slate-800">{onboarding.Total || 0} Candidates</span>
                                         </div>
                                     </div>
+                                    )}
                                 </div>
 
                                 {/* Role & Department Workforce Spread */}
-                                {roleDistribution.length > 0 && (
+                                {canViewStaff && roleDistribution.length > 0 && (
                                     <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm mb-6">
                                         <div className="flex items-center justify-between mb-4">
                                             <h3 className="text-base font-black text-slate-900 tracking-tight">Workforce Distribution by Role & Hierarchy</h3>
@@ -1856,7 +1968,7 @@ const Dashboard = () => {
                         {/* =========================================================================
                             LENS 3: ATTENDANCE, OPERATIONS & LIVE PUNCH STREAM
                         ========================================================================= */}
-                        {attendanceEnabled && (activeLens === 'overview' || activeLens === 'attendance') && (
+                        {canViewAtt && (activeLens === 'overview' || activeLens === 'attendance') && (
                             <div className="mb-10">
                                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
                                     {/* Punch Sources Breakdown */}
@@ -1928,8 +2040,9 @@ const Dashboard = () => {
                         ========================================================================= */}
                         {(activeLens === 'overview' || activeLens === 'leaves') && (
                             <div className="mb-10">
-                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                                <div className={`grid grid-cols-1 ${canViewWhosOut ? 'lg:grid-cols-3' : 'lg:grid-cols-1'} gap-6 mb-6`}>
                                     {/* Who's Out Today / Tomorrow */}
+                                    {canViewWhosOut && (
                                     <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
                                         <div className="flex items-center justify-between mb-4">
                                             <div className="flex items-center gap-2.5">
@@ -2028,6 +2141,7 @@ const Dashboard = () => {
                                             </div>
                                         </div>
                                     </div>
+                                    )}
 
                                     {/* Upcoming Holidays Calendar Widget */}
                                     <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between">
@@ -2059,17 +2173,19 @@ const Dashboard = () => {
                                             )}
                                         </div>
 
-                                        <Link
-                                            to="/holidays"
-                                            className="mt-4 text-center py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all border border-slate-200"
-                                        >
-                                            View Full Holiday Calendar →
-                                        </Link>
+                                        {canManageHol && (
+                                            <Link
+                                                to="/holidays"
+                                                className="mt-4 text-center py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all border border-slate-200"
+                                            >
+                                                View Full Holiday Calendar →
+                                            </Link>
+                                        )}
                                     </div>
                                 </div>
 
                                 {/* Leave Distribution by Category */}
-                                {leaveTypesList.length > 0 && (
+                                {canViewLeaveData && leaveTypesList.length > 0 && (
                                     <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm mb-6">
                                         <div className="flex items-center justify-between mb-4">
                                             <h3 className="text-base font-black text-slate-900 tracking-tight">Leave Consumption by Leave Category</h3>
@@ -2092,26 +2208,37 @@ const Dashboard = () => {
                         )}
 
                         {/* Leave & On-Duty Doughnut Breakdowns */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        {visibleStatusDoughnutCount > 0 && (
+                        <div className={`grid grid-cols-1 ${
+                            visibleStatusDoughnutCount === 3 ? 'md:grid-cols-3' :
+                            visibleStatusDoughnutCount === 2 ? 'md:grid-cols-2' : 'md:grid-cols-1'
+                        } gap-6 mb-8`}>
+                            {canViewLeaveStatus && (
                             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
                                 <h3 className="text-sm font-black uppercase tracking-wider text-slate-700 mb-2">Leave Request Status</h3>
                                 <div className="h-56 relative">
                                     <Doughnut data={leaveDoughnutData} options={doughnutOptions} />
                                 </div>
                             </div>
+                            )}
+                            {canViewOnDutyStatus && (
                             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
                                 <h3 className="text-sm font-black uppercase tracking-wider text-slate-700 mb-2">On-Duty Operations Status</h3>
                                 <div className="h-56 relative">
                                     <Doughnut data={onDutyDoughnutData} options={doughnutOptions} />
                                 </div>
                             </div>
+                            )}
+                            {canViewTimeOffStatus && (
                             <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
                                 <h3 className="text-sm font-black uppercase tracking-wider text-slate-700 mb-2">Time-Off Requests Status</h3>
                                 <div className="h-56 relative">
                                     <Doughnut data={timeOffDoughnutData} options={doughnutOptions} />
                                 </div>
                             </div>
+                            )}
                         </div>
+                        )}
 
                     </div>
                 </div>

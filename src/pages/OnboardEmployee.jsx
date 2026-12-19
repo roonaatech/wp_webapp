@@ -144,8 +144,10 @@ const OnboardEmployee = () => {
                 const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
                 await fetchRolesUtil(true);
                 const role = getRoleById(currentUser.role);
-                const canManage = role?.can_manage_onboarding == true;
-                if (!canManage) {
+                const canManageOnboardingPerm = role?.can_manage_onboarding == true;
+                const canManageUsersPerm = role?.can_manage_users === 'all' || role?.can_manage_users === 'subordinates';
+                const canAccess = id ? (canManageOnboardingPerm || canManageUsersPerm) : canManageOnboardingPerm;
+                if (!canAccess) {
                     navigate('/unauthorized', { replace: true });
                 } else {
                     setHasPermission(true);
@@ -158,7 +160,7 @@ const OnboardEmployee = () => {
             }
         };
         checkPermission();
-    }, [navigate]);
+    }, [id, navigate]);
 
     useEffect(() => {
         if (hasPermission) {
@@ -246,6 +248,27 @@ const OnboardEmployee = () => {
             });
             const emp = response.data;
             const profile = emp.profile_info || {};
+
+            // Scope check when editing via can_manage_users='subordinates'
+            const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+            const currentRole = getRoleById(currentUser.role);
+            const hasFullEditAccess = currentRole && (
+                currentRole.can_manage_onboarding == true ||
+                currentRole.can_manage_users === 'all' ||
+                currentRole.hierarchy_level === 0
+            );
+            if (!hasFullEditAccess) {
+                const currentUserId = parseInt(currentUser.staffid || currentUser.id);
+                const targetRole = getRoleById(emp.role);
+                const isHigherTarget = currentRole && targetRole && targetRole.hierarchy_level < currentRole.hierarchy_level;
+                const isSubordinate = currentRole?.can_manage_users === 'subordinates' &&
+                    emp.approving_manager_id && parseInt(emp.approving_manager_id) === currentUserId;
+                if (isHigherTarget || !isSubordinate) {
+                    toast.error('You can only edit profiles of your subordinates.');
+                    navigate('/unauthorized', { replace: true });
+                    return;
+                }
+            }
 
             setFormData({
                 firstname: emp.firstname || '',

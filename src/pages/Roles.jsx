@@ -727,7 +727,26 @@ const Roles = () => {
 
     // Permission helpers for hierarchical scopes
     const setHierarchicalPermission = (key, value) => {
-        setFormData(prev => ({ ...prev, [key]: value }));
+        setFormData(prev => {
+            const updated = { ...prev, [key]: value };
+            const manageVal = updated.can_manage_users || 'none';
+            const viewVal = updated.can_view_users || 'none';
+            const hasSubOrAll = manageVal !== 'none' || viewVal !== 'none';
+            const hasAll = manageVal === 'all' || viewVal === 'all';
+
+            if (key === 'can_view_change_history') {
+                if (value === 'subordinates' && !hasSubOrAll) return prev;
+                if (value === 'all' && !hasAll) return prev;
+            } else if (key === 'can_manage_users' || key === 'can_view_users') {
+                if (!hasSubOrAll) {
+                    updated.can_view_change_history = 'none';
+                } else if (!hasAll && updated.can_view_change_history === 'all') {
+                    updated.can_view_change_history = 'subordinates';
+                }
+            }
+
+            return updated;
+        });
     };
 
     const setHierarchicalGroup = (permissions, value) => {
@@ -820,11 +839,14 @@ const Roles = () => {
 
             if (editingRole) {
                 // Update existing role
-                await axios.put(
+                const response = await axios.put(
                     `${API_BASE_URL}/api/roles/${editingRole.id}`,
                     submissionData,
                     { headers: { 'x-access-token': token } }
                 );
+                if (response.data?.role) {
+                    setEditingRole(response.data.role);
+                }
                 toast.success('Role updated successfully');
             } else {
                 // Create new role
@@ -843,7 +865,9 @@ const Roles = () => {
 
             fetchRoles();
             fetchStatistics();
-            handleCloseModal();
+            if (!editingRole) {
+                handleCloseModal();
+            }
         } catch (err) {
             const errorMsg = err.response?.data?.message || 'Failed to save role';
             toast.error(errorMsg);
@@ -1581,6 +1605,11 @@ const Roles = () => {
                                                             {group.permissions.map((perm) => {
                                                                 const PermIcon = perm.icon;
                                                                 const currentValue = formData[perm.key] || 'none';
+                                                                const isChangeHistory = perm.key === 'can_view_change_history';
+                                                                const hasDirectorySubOrAll = (formData.can_manage_users && formData.can_manage_users !== 'none') || (formData.can_view_users && formData.can_view_users !== 'none');
+                                                                const hasDirectoryAll = formData.can_manage_users === 'all' || formData.can_view_users === 'all';
+                                                                const subDisabled = isChangeHistory && !hasDirectorySubOrAll;
+                                                                const allDisabled = isChangeHistory && !hasDirectoryAll;
 
                                                                 return (
                                                                     <div
@@ -1637,11 +1666,15 @@ const Roles = () => {
                                                                             </button>
                                                                             <button
                                                                                 type="button"
+                                                                                disabled={subDisabled}
                                                                                 onClick={() => setHierarchicalPermission(perm.key, 'subordinates')}
-                                                                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                                                                                    currentValue === 'subordinates'
-                                                                                        ? 'bg-indigo-600 text-white shadow-xs'
-                                                                                        : 'text-slate-400 hover:text-indigo-600'
+                                                                                title={subDisabled ? 'Requires Manage Staff Accounts or View Staff Directory permission' : undefined}
+                                                                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                                                                                    subDisabled
+                                                                                        ? 'opacity-40 cursor-not-allowed text-slate-400'
+                                                                                        : currentValue === 'subordinates'
+                                                                                            ? 'bg-indigo-600 text-white shadow-xs cursor-pointer'
+                                                                                            : 'text-slate-400 hover:text-indigo-600 cursor-pointer'
                                                                                 }`}
                                                                             >
                                                                                 <LuUsers size={12} />
@@ -1649,11 +1682,15 @@ const Roles = () => {
                                                                             </button>
                                                                             <button
                                                                                 type="button"
+                                                                                disabled={allDisabled}
                                                                                 onClick={() => setHierarchicalPermission(perm.key, 'all')}
-                                                                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                                                                                    currentValue === 'all'
-                                                                                        ? 'bg-emerald-600 text-white shadow-xs'
-                                                                                        : 'text-slate-400 hover:text-emerald-600'
+                                                                                title={allDisabled ? 'Requires All Staff on Manage Staff Accounts or View Staff Directory' : undefined}
+                                                                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                                                                                    allDisabled
+                                                                                        ? 'opacity-40 cursor-not-allowed text-slate-400'
+                                                                                        : currentValue === 'all'
+                                                                                            ? 'bg-emerald-600 text-white shadow-xs cursor-pointer'
+                                                                                            : 'text-slate-400 hover:text-emerald-600 cursor-pointer'
                                                                                 }`}
                                                                             >
                                                                                 <LuGlobe size={12} />

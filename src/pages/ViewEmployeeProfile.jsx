@@ -451,6 +451,17 @@ const ViewEmployeeProfile = () => {
     const targetUserRoleLevel = roleObj ? roleObj.hierarchy_level : getHierarchyLevel(employee.role);
     const isUserSuperAdmin = isSuperAdmin(currentUser.role) || currentUserRoleLevel === 0;
 
+    const currentUserId = parseInt(currentUser.staffid || currentUser.id);
+    const isSubordinate = employee.approving_manager_id && parseInt(employee.approving_manager_id) === currentUserId;
+    const canManageUsersPerm = userRoleObj ? userRoleObj.can_manage_users : null;
+    const isHigherTarget = targetUserRoleLevel !== undefined && currentUserRoleLevel !== undefined && targetUserRoleLevel < currentUserRoleLevel;
+    const canEditProfile = canEdit || (
+        !isHigherTarget && (
+            canManageUsersPerm === 'all' ||
+            (canManageUsersPerm === 'subordinates' && isSubordinate)
+        )
+    );
+
     // Checklist documents mapping
     const checklistDocs = [
         { key: 'class_10', label: 'Class 10th Certificate' },
@@ -630,7 +641,7 @@ const ViewEmployeeProfile = () => {
                             )}
                         </button>
                     )}
-                    {canEdit && (
+                    {canEditProfile && (
                         <button
                             onClick={() => navigate(`/onboard/${id}`)}
                             className="flex-1 md:flex-none px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition text-sm shadow-sm"

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { FiEdit2, FiTrash2, FiPlus, FiX, FiAlertTriangle, FiKey, FiChevronDown, FiInfo, FiLock } from 'react-icons/fi';
-import { LuSparkles, LuBuilding2, LuHouse, LuBriefcase, LuCalendar, LuCheck, LuHistory, LuClock, LuSearch, LuRefreshCw, LuUserCheck, LuShield, LuArrowRight, LuTag, LuMail, LuUser } from 'react-icons/lu';
+import { LuSparkles, LuBuilding2, LuHouse, LuBriefcase, LuCalendar, LuCheck, LuHistory, LuClock, LuSearch, LuRefreshCw, LuUserCheck, LuUsers, LuShield, LuArrowRight, LuTag, LuMail, LuUser } from 'react-icons/lu';
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -15,6 +15,7 @@ import {
     canManageUsers as canManageUsersUtil,
     canManageUsersAll as canManageUsersAllUtil,
     canViewUsers as canViewUsersUtil,
+    canViewUsersAll as canViewUsersAllUtil,
     canViewChangeHistory,
     canAccessUsersPage,
     getRoleDisplayName,
@@ -452,7 +453,11 @@ const Users = () => {
     const canApprove = canApproveLeave(user.role) || canApproveOnDuty(user.role);
     const canManageUsers = canManageUsersUtil(user.role);
     const canManageAllUsers = canManageUsersAllUtil(user.role);
+    const canViewAllUsers = canViewUsersAllUtil(user.role);
     const canViewUsersOnly = canViewUsersUtil(user.role) && !canManageUsers; // View-only if has view but not manage
+    const hasAllStaffAccess = canManageAllUsers || canViewAllUsers || isAdmin;
+    const currentUserIdStr = String(user.staffid || user.id || '');
+    const isShowingMySubordinatesOnly = Boolean(currentUserIdStr) && managerFilter.length === 1 && managerFilter[0] === currentUserIdStr;
     const isAllowed = hasPermission; // Only use the verified permission
 
     // Helper function to check if current user can manage a specific user
@@ -1639,13 +1644,44 @@ const Users = () => {
 
     return (
         <div>
-            {canManageOnboarding(user.role) && (
-                <div className="flex justify-end mb-6">
-                    <button
-                        onClick={() => navigate('/onboard')}
-                        className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors font-semibold flex items-center gap-2 shadow-sm text-sm">
-                        <span className="text-indigo-200 text-lg">+</span> Onboard Employee
-                    </button>
+            {(canManageOnboarding(user.role) || (hasAllStaffAccess && currentUserIdStr)) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    {hasAllStaffAccess && currentUserIdStr ? (
+                        <div className="inline-flex p-1 bg-white rounded-xl border border-gray-200 shadow-sm">
+                            <button
+                                type="button"
+                                onClick={() => setManagerFilter([])}
+                                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                    !isShowingMySubordinatesOnly
+                                        ? 'bg-indigo-600 text-white shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                                }`}
+                            >
+                                All Staff
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setManagerFilter([currentUserIdStr])}
+                                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                    isShowingMySubordinatesOnly
+                                        ? 'bg-indigo-600 text-white shadow-sm'
+                                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                                }`}
+                                title="Filter to show only your direct subordinates"
+                            >
+                                <LuUsers className="w-4 h-4" />
+                                My Subordinates
+                            </button>
+                        </div>
+                    ) : <div />}
+
+                    {canManageOnboarding(user.role) && (
+                        <button
+                            onClick={() => navigate('/onboard')}
+                            className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors font-semibold flex items-center gap-2 shadow-sm text-sm">
+                            <span className="text-indigo-200 text-lg">+</span> Onboard Employee
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -2282,7 +2318,7 @@ const Users = () => {
                                         <TableSortIcon column="status" sortConfig={{ key: sortField, direction: sortDirection }} />
                                     </div>
                                 </th>
-                                {canManageUsers && (
+                                {(canManageUsers || canViewUsersOnly) && (
                                     <th className="px-6 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Actions</th>
                                 )}
                             </tr>
@@ -2370,7 +2406,7 @@ const Users = () => {
                                                     </span>
                                                 </div>
                                             </td>
-                                            {canManageUsers && (
+                                            {(canManageUsers || canViewUsersOnly) && (
                                                 <td className="px-6 py-4">
                                                     {canManageSpecificUser(u) ? (
                                                         <div className="relative">
@@ -2424,6 +2460,17 @@ const Users = () => {
                                                                 </div>
                                                             )}
                                                         </div>
+                                                    ) : canViewUsersOnly ? (
+                                                        <button
+                                                            onClick={() => navigate(`/staff-profile/${u.staffid}`)}
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 hover:border-indigo-300 transition-all duration-150 shadow-sm cursor-pointer"
+                                                            title="View Profile"
+                                                        >
+                                                            <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                            </svg>
+                                                            View Profile
+                                                        </button>
                                                     ) : (
                                                         <span className="text-xs text-gray-400">—</span>
                                                     )}
@@ -2433,7 +2480,7 @@ const Users = () => {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan={canManageUsers ? 8 : 7} className="px-6 py-8 text-center text-gray-500">
+                                    <td colSpan={(canManageUsers || canViewUsersOnly) ? 8 : 7} className="px-6 py-8 text-center text-gray-500">
                                         No users found
                                     </td>
                                 </tr>
