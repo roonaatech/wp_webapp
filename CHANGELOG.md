@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.12](https://github.com/roonaatech/wp_webapp/compare/v2.19.11...v2.19.12) (2026-12-19)
+
 ### [2.19.11](https://github.com/roonaatech/wp_webapp/compare/v2.19.10...v2.19.11) (2026-12-04)
 
 
