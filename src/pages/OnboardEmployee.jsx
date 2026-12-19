@@ -2,16 +2,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { LuUser, LuContact, LuGraduationCap, LuCoins, LuFileUp, LuPlus, LuTrash2, LuSave, LuArrowLeft, LuShieldAlert, LuCamera, LuCalendar } from "react-icons/lu";
+import { LuUser, LuContact, LuGraduationCap, LuCoins, LuFileUp, LuPlus, LuTrash2, LuSave, LuArrowLeft, LuShieldAlert, LuCamera, LuCalendar, LuTriangleAlert, LuInfo, LuBuilding2, LuHouse, LuBriefcase, LuMail, LuCalendarCheck, LuServer, LuSend, LuShieldCheck, LuClock, LuSun, LuHeartPulse } from "react-icons/lu";
 import API_BASE_URL from '../config/api.config';
 import { fetchRoles as fetchRolesUtil, getRoleById } from '../utils/roleUtils';
-import { getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate } from '../utils/timezone.util';
+import { getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate, getCurrentInAppTimezone } from '../utils/timezone.util';
 
 const TABS = [
     { id: 'personal', name: 'Personal Details', icon: <LuContact /> },
     { id: 'education', name: 'Education & Jobs', icon: <LuGraduationCap /> },
     { id: 'bank', name: 'Bank & Uploads', icon: <LuCoins /> },
-    { id: 'system', name: 'System Account', icon: <LuUser /> }
+    { id: 'system', name: 'System Account', icon: <LuUser /> },
+    { id: 'work_access', name: 'Work & Permissions', icon: <LuBriefcase /> }
 ];
 
 
@@ -31,6 +32,13 @@ const OnboardEmployee = () => {
     const dobPickerRef = useRef(null);
     const dojPickerRef = useRef(null);
 
+    const [, setSettingsVersion] = useState(0);
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
+
     const [isBulkUploadModalOpen, setIsBulkUploadModalOpen] = useState(false);
     const [bulkFile, setBulkFile] = useState(null);
     const [uploadingBulk, setUploadingBulk] = useState(false);
@@ -39,6 +47,7 @@ const OnboardEmployee = () => {
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     const userRoleObj = roles.find(r => r.id == currentUser.role);
+    const isSuperAdmin = Number(userRoleObj?.hierarchy_level ?? currentUser?.hierarchy_level) === 0;
 
     // Form State
     const [formData, setFormData] = useState({
@@ -54,6 +63,11 @@ const OnboardEmployee = () => {
         abis_access: false,
         send_welcome_email: true,
         date_of_joining: '',
+        allocate_leaves: true,
+        casual_leave_days: 6,
+        sick_leave_days: 6,
+        work_mode: 'Office',
+        hybrid_office_days: [],
 
         // Personal
         birthplace: '',
@@ -130,8 +144,10 @@ const OnboardEmployee = () => {
                 const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
                 await fetchRolesUtil(true);
                 const role = getRoleById(currentUser.role);
-                const canManage = role?.can_manage_onboarding == true;
-                if (!canManage) {
+                const canManageOnboardingPerm = role?.can_manage_onboarding == true;
+                const canManageUsersPerm = role?.can_manage_users === 'all' || role?.can_manage_users === 'subordinates';
+                const canAccess = id ? (canManageOnboardingPerm || canManageUsersPerm) : canManageOnboardingPerm;
+                if (!canAccess) {
                     navigate('/unauthorized', { replace: true });
                 } else {
                     setHasPermission(true);
@@ -144,7 +160,7 @@ const OnboardEmployee = () => {
             }
         };
         checkPermission();
-    }, [navigate]);
+    }, [id, navigate]);
 
     useEffect(() => {
         if (hasPermission) {
@@ -169,7 +185,12 @@ const OnboardEmployee = () => {
             if (savedDraft) {
                 const { formData: savedForm, educations: savedEdu, experiences: savedExp, familyMembers: savedFam } = JSON.parse(savedDraft);
                 if (savedForm) {
-                    setFormData(savedForm);
+                    setFormData({
+                        ...savedForm,
+                        allocate_leaves: savedForm.allocate_leaves !== undefined ? savedForm.allocate_leaves : true,
+                        casual_leave_days: savedForm.casual_leave_days !== undefined ? savedForm.casual_leave_days : 6,
+                        sick_leave_days: savedForm.sick_leave_days !== undefined ? savedForm.sick_leave_days : 6
+                    });
                     if (savedForm.date_of_birth) {
                         setDobDisplay(formatDateForInput(savedForm.date_of_birth));
                     }
@@ -228,6 +249,27 @@ const OnboardEmployee = () => {
             const emp = response.data;
             const profile = emp.profile_info || {};
 
+            // Scope check when editing via can_manage_users='subordinates'
+            const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+            const currentRole = getRoleById(currentUser.role);
+            const hasFullEditAccess = currentRole && (
+                currentRole.can_manage_onboarding == true ||
+                currentRole.can_manage_users === 'all' ||
+                currentRole.hierarchy_level === 0
+            );
+            if (!hasFullEditAccess) {
+                const currentUserId = parseInt(currentUser.staffid || currentUser.id);
+                const targetRole = getRoleById(emp.role);
+                const isHigherTarget = currentRole && targetRole && targetRole.hierarchy_level < currentRole.hierarchy_level;
+                const isSubordinate = currentRole?.can_manage_users === 'subordinates' &&
+                    emp.approving_manager_id && parseInt(emp.approving_manager_id) === currentUserId;
+                if (isHigherTarget || !isSubordinate) {
+                    toast.error('You can only edit profiles of your subordinates.');
+                    navigate('/unauthorized', { replace: true });
+                    return;
+                }
+            }
+
             setFormData({
                 firstname: emp.firstname || '',
                 lastname: emp.lastname || '',
@@ -238,6 +280,8 @@ const OnboardEmployee = () => {
                 approving_manager_id: emp.approving_manager_id || '',
                 gender: emp.gender || '',
                 abis_access: emp.abis_access || false,
+                work_mode: emp.work_mode === 'Regular' ? 'Office' : (emp.work_mode || 'Office'),
+                hybrid_office_days: Array.isArray(emp.hybrid_office_days) ? emp.hybrid_office_days : (typeof emp.hybrid_office_days === 'string' ? JSON.parse(emp.hybrid_office_days || '[]') : []),
                 date_of_joining: profile.date_of_joining || '',
 
                 birthplace: profile.birthplace || '',
@@ -274,7 +318,7 @@ const OnboardEmployee = () => {
                 signature_name: profile.signature_name || '',
                 onboarding_place: profile.onboarding_place || '',
                 signature_data: '',
-                image_path: profile.image_path || ''
+                image_path: profile.image_path || (emp.documents?.find(d => d.document_type === 'photo')?.file_path || '')
             });
 
             if (emp.educations) setEducations(emp.educations);
@@ -374,7 +418,7 @@ const OnboardEmployee = () => {
                 setFormData(prev => ({ ...prev, date_of_birth: '', age: '' }));
             } else {
                 const birthDate = new Date(parsed);
-                const today = new Date();
+                const today = getCurrentInAppTimezone().full;
                 let ageVal = today.getFullYear() - birthDate.getFullYear();
                 const monthDiff = today.getMonth() - birthDate.getMonth();
                 if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) ageVal--;
@@ -532,6 +576,14 @@ const OnboardEmployee = () => {
             }
         }
 
+        if (tabId === 'work_access') {
+            if (formData.work_mode === 'Hybrid' && (!formData.hybrid_office_days || formData.hybrid_office_days.length === 0)) {
+                newErrors.hybrid_office_days = 'Please select at least one in-office day for Hybrid work mode';
+            } else {
+                delete newErrors.hybrid_office_days;
+            }
+        }
+
         setErrors(newErrors);
 
         if (tabId === 'personal') {
@@ -561,6 +613,9 @@ const OnboardEmployee = () => {
                 }, 50);
             }
             return isValid;
+        }
+        if (tabId === 'work_access') {
+            return !newErrors.hybrid_office_days;
         }
         return true;
     };
@@ -616,6 +671,9 @@ const OnboardEmployee = () => {
         if (!formData.date_of_joining) {
             newErrors.date_of_joining = 'Date of joining is required';
         }
+        if (formData.work_mode === 'Hybrid' && (!formData.hybrid_office_days || formData.hybrid_office_days.length === 0)) {
+            newErrors.hybrid_office_days = 'Please select at least one in-office day for Hybrid work mode';
+        }
 
         setErrors(newErrors);
         return newErrors;
@@ -649,6 +707,8 @@ const OnboardEmployee = () => {
                             document.querySelector(`[name="${firstErrorField}"]`)?.focus();
                         }
                     }, 100);
+                } else if (validationErrors.hybrid_office_days) {
+                    setActiveTab('work_access');
                 }
             }
             return;
@@ -664,6 +724,12 @@ const OnboardEmployee = () => {
             Object.keys(formData).forEach(key => {
                 if (key === 'password' && id && !formData[key]) {
                     // Skip password in Edit Mode if it is empty
+                } else if (key === 'casual_leave_days') {
+                    uploadPayload.append('casual_leave_days', formData.allocate_leaves ? (parseInt(formData.casual_leave_days) || 6) : 0);
+                } else if (key === 'sick_leave_days') {
+                    uploadPayload.append('sick_leave_days', formData.allocate_leaves ? (parseInt(formData.sick_leave_days) || 6) : 0);
+                } else if (key === 'hybrid_office_days') {
+                    uploadPayload.append('hybrid_office_days', JSON.stringify(formData.work_mode === 'Hybrid' ? (formData.hybrid_office_days || []) : []));
                 } else {
                     uploadPayload.append(key, formData[key]);
                 }
@@ -836,23 +902,10 @@ const OnboardEmployee = () => {
 
     return (
         <div className="max-w-7xl mx-auto pb-12 font-sans">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-                <div>
-                    <h1 className="text-3xl font-extrabold text-[#1e1b4b] tracking-tight">
-                        {id ? 'Edit Employee Profile' : 'Onboard New Employee'}
-                    </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        {id
-                            ? 'Modify employee joining form details and profile settings.'
-                            : 'Fill in joining form records and initialize active system profiles directly.'}
-                    </p>
-                </div>
-            </div>
 
             {/* Mode Selection Screen */}
             {!id && !onboardingMode && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12 max-w-6xl mx-auto">
+                <div className={`grid grid-cols-1 ${isSuperAdmin ? 'md:grid-cols-3 max-w-6xl' : 'md:grid-cols-2 max-w-4xl'} gap-8 mt-12 mx-auto`}>
                     <button
                         onClick={() => { setOnboardingMode('manual'); setActiveTab('personal'); }}
                         className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-indigo-600 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
@@ -875,20 +928,22 @@ const OnboardEmployee = () => {
                         <p className="text-slate-500 text-center text-sm font-medium">Generate a secure link and email it to the candidate so they can fill their own details.</p>
                     </button>
 
-                    <button
-                        onClick={() => {
-                            setBulkFile(null);
-                            setBulkUploadSummary(null);
-                            setIsBulkUploadModalOpen(true);
-                        }}
-                        className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-amber-500 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
-                    >
-                        <div className="w-20 h-20 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
-                            <LuFileUp size={40} />
-                        </div>
-                        <h3 className="text-xl font-black text-slate-800 mb-3 text-center">Bulk Import Users</h3>
-                        <p className="text-slate-500 text-center text-sm font-medium">Upload a CSV file containing user credentials to sync them from ABIS to WorkPulse in bulk.</p>
-                    </button>
+                    {isSuperAdmin && (
+                        <button
+                            onClick={() => {
+                                setBulkFile(null);
+                                setBulkUploadSummary(null);
+                                setIsBulkUploadModalOpen(true);
+                            }}
+                            className="group flex flex-col items-center p-10 bg-white border-2 border-slate-100 hover:border-amber-500 rounded-3xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left md:text-center"
+                        >
+                            <div className="w-20 h-20 bg-amber-50 text-amber-500 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
+                                <LuFileUp size={40} />
+                            </div>
+                            <h3 className="text-xl font-black text-slate-800 mb-3 text-center">Bulk Import Users</h3>
+                            <p className="text-slate-500 text-center text-sm font-medium">Upload a CSV file containing user credentials to sync them from ABIS to WorkPulse in bulk.</p>
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -960,8 +1015,14 @@ const OnboardEmployee = () => {
                         {activeTab === 'system' && (
                             <div className="space-y-6">
                                 <div className="border-b border-slate-100 pb-4 mb-4">
-                                    <h2 className="text-lg font-black text-[#1e1b4b]">Initiate Candidate Onboarding</h2>
-                                    <p className="text-xs text-slate-400">Initialize basic login and role details (Required).</p>
+                                    <h2 className="text-lg font-black text-[#1e1b4b]">
+                                        {onboardingMode === 'self_service' ? 'Initiate Candidate Onboarding' : 'System Account'}
+                                    </h2>
+                                    <p className="text-xs text-slate-400">
+                                        {onboardingMode === 'self_service'
+                                            ? 'Initialize basic login and role details (Required).'
+                                            : 'Configure official email, password credentials, role hierarchy, and reporting manager.'}
+                                    </p>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -1140,41 +1201,6 @@ const OnboardEmployee = () => {
                                                 {errors.date_of_joining && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.date_of_joining}</p>}
                                             </div>
 
-                                            <div className="flex items-center gap-3 bg-slate-50/80 p-4 rounded-xl border border-slate-100 mt-4 md:col-span-3">
-                                                <input
-                                                    type="checkbox"
-                                                    name="abis_access"
-                                                    id="abis_access"
-                                                    checked={formData.abis_access}
-                                                    onChange={handleInputChange}
-                                                    className="w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer"
-                                                />
-                                                <div>
-                                                    <label htmlFor="abis_access" className="block text-xs font-bold text-slate-700 uppercase tracking-wider cursor-pointer">
-                                                        Grant ABIS Application Access
-                                                    </label>
-                                                    <p className="text-[10px] text-slate-400 mt-0.5">Allows the user to authenticate into the PHP ABIS external application.</p>
-                                                </div>
-                                            </div>
-
-                                            {!id && onboardingMode === 'manual' && (
-                                                <div className="flex items-center gap-3 bg-slate-50/80 p-4 rounded-xl border border-slate-100 mt-2 md:col-span-3">
-                                                    <input
-                                                        type="checkbox"
-                                                        name="send_welcome_email"
-                                                        id="send_welcome_email"
-                                                        checked={formData.send_welcome_email}
-                                                        onChange={handleInputChange}
-                                                        className="w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500 cursor-pointer"
-                                                    />
-                                                    <div>
-                                                        <label htmlFor="send_welcome_email" className="block text-xs font-bold text-slate-700 uppercase tracking-wider cursor-pointer">
-                                                            Send Welcome Email with Temporary Password
-                                                        </label>
-                                                        <p className="text-[10px] text-slate-400 mt-0.5">Automatically emails credentials and profile completion links to the employee.</p>
-                                                    </div>
-                                                </div>
-                                            )}
                                         </>
                                     )}
                                 </div>
@@ -1182,45 +1208,59 @@ const OnboardEmployee = () => {
                                 {/* Submit & Navigation Footer */}
                                 <div className="border-t border-slate-100 pt-6 mt-8 flex justify-between items-center">
                                     <div>
-                                        {id ? (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => handleSubmit(e, true)}
-                                                disabled={loading}
-                                                className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5 disabled:opacity-50"
-                                            >
-                                                <LuSave size={16} /> Save Progress
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={saveLocalDraft}
-                                                className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5"
-                                            >
-                                                <LuSave size={16} /> Save Draft
-                                            </button>
+                                        {onboardingMode === 'manual' && (
+                                            id ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => handleSubmit(e, true)}
+                                                    disabled={loading}
+                                                    className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                                >
+                                                    <LuSave size={16} /> Save Progress
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={saveLocalDraft}
+                                                    className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                                                >
+                                                    <LuSave size={16} /> Save Draft
+                                                </button>
+                                            )
                                         )}
                                     </div>
                                     <div className="flex gap-3">
-                                        {onboardingMode === 'manual' && (
+                                        {onboardingMode === 'manual' ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setActiveTab('bank')}
+                                                    className="px-6 py-3 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl transition cursor-pointer"
+                                                >
+                                                    Back
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (validateTab('system')) {
+                                                            setActiveTab('work_access');
+                                                        }
+                                                    }}
+                                                    className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition cursor-pointer shadow-md shadow-indigo-100 flex items-center gap-2"
+                                                >
+                                                    Next: Work &amp; Permissions
+                                                </button>
+                                            </>
+                                        ) : (
                                             <button
-                                                type="button"
-                                                onClick={() => setActiveTab('bank')}
-                                                className="px-6 py-3 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl transition"
+                                                type="submit"
+                                                disabled={loading}
+                                                className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl shadow-lg shadow-indigo-100 hover:shadow-indigo-200 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                                             >
-                                                Back
+                                                <LuSave size={18} />
+                                                {loading ? 'Sending Invite...' : 'Send Invitation'}
                                             </button>
                                         )}
-                                        <button
-                                            type="submit"
-                                            disabled={loading}
-                                            className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl shadow-lg shadow-indigo-100 hover:shadow-indigo-200 transition flex items-center gap-1.5 disabled:opacity-50"
-                                        >
-                                            <LuSave size={18} />
-                                            {loading
-                                                ? (id ? 'Saving Profile...' : (onboardingMode === 'self_service' ? 'Sending Invite...' : 'Onboarding Employee...'))
-                                                : (id ? 'Save Profile' : (onboardingMode === 'self_service' ? 'Send Invitation' : 'Onboard Employee'))}
-                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -2028,6 +2068,494 @@ const OnboardEmployee = () => {
                                 </div>
                             </div>
                         )}
+
+                        {/* 5. WORK & PERMISSIONS TAB */}
+                        {activeTab === 'work_access' && (
+                            <div className="space-y-6">
+                                <div className="border-b border-slate-100 pb-4 mb-4">
+                                    <h2 className="text-lg font-black text-[#1e1b4b]">Work &amp; Permissions</h2>
+                                    <p className="text-xs text-slate-400">Configure employment category, attendance work arrangement, external system access, welcome invitations, and starting leave quotas.</p>
+                                </div>
+
+                                <div className="space-y-6">
+                                    {/* ROW 1: Core Employment & Work Arrangement (2 boxes) */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                                        {/* Box 1: Employment Type / Category */}
+                                        <div className="bg-slate-100/70 border border-slate-200 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
+                                            <div className="flex items-center justify-between pb-3 border-b border-slate-200/70">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="p-2.5 rounded-2xl bg-purple-50 text-purple-600 border border-purple-200/60 shadow-2xs">
+                                                        <LuClock className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+                                                            Employment Type <span className="text-red-500 font-black">*</span>
+                                                        </h3>
+                                                        <p className="text-xs text-slate-500">
+                                                            Classify employee as Full-Time or Part-Time
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <span className="text-xs font-bold px-3.5 py-1 rounded-full bg-purple-600 text-white border border-purple-600 shadow-2xs">
+                                                    {formData.employment_type === 'Part-time' ? 'Part Time' : 'Full Time'}
+                                                </span>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                                {[
+                                                    { value: 'Full-time', label: 'Full Time', desc: 'Standard full-time hours and regular attendance' },
+                                                    { value: 'Part-time', label: 'Part Time', desc: 'Flexible / reduced schedule engagement' }
+                                                ].map((type) => {
+                                                    const isSelected = (formData.employment_type || 'Full-time') === type.value;
+                                                    return (
+                                                        <button
+                                                            key={type.value}
+                                                            type="button"
+                                                            onClick={() => setFormData(prev => ({ ...prev, employment_type: type.value }))}
+                                                            className={`flex items-center gap-3.5 p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'border-purple-600 bg-white text-purple-950 shadow-md ring-2 ring-purple-500/20'
+                                                                    : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 shadow-2xs'
+                                                            }`}
+                                                        >
+                                                            <div className={`p-2.5 rounded-xl transition-colors ${isSelected ? 'bg-purple-600 text-white shadow-2xs' : 'bg-purple-50 text-purple-600'}`}>
+                                                                <LuClock className="w-5 h-5" />
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center justify-between">
+                                                                    <span className="block text-xs font-bold text-slate-800">{type.label}</span>
+                                                                    {isSelected && <span className="w-2 h-2 rounded-full bg-purple-600"></span>}
+                                                                </div>
+                                                                <span className="text-[11px] text-slate-400 block truncate">{type.desc}</span>
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Box 2: Work Arrangement & Location */}
+                                        <div className="bg-slate-100/70 border border-slate-200 rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
+                                            <div className="flex items-center justify-between pb-3 border-b border-slate-200/70">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-200/60 shadow-2xs">
+                                                        <LuBriefcase className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
+                                                            Work Arrangement &amp; Location <span className="text-red-500 font-black">*</span>
+                                                        </h3>
+                                                        <p className="text-xs text-slate-500">
+                                                            Defines physical workplace presence and attendance punching requirements
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <span className="text-xs font-bold px-3.5 py-1 rounded-full bg-indigo-600 text-white border border-indigo-600 shadow-2xs">
+                                                    {formData.work_mode || 'Office'}
+                                                </span>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                                                {[
+                                                    { value: 'Office', label: 'Office', desc: 'In Office punch', icon: <LuBuilding2 className="w-5 h-5" /> },
+                                                    { value: 'Work from home', label: 'Work from home', desc: 'Remote GPS punch', icon: <LuHouse className="w-5 h-5" /> },
+                                                    { value: 'Hybrid', label: 'Hybrid', desc: 'Office & Remote schedule', icon: <LuBriefcase className="w-5 h-5" /> }
+                                                ].map((mode) => {
+                                                    const currentMode = (formData.work_mode === 'Regular' ? 'Office' : formData.work_mode) || 'Office';
+                                                    const isSelected = currentMode === mode.value;
+                                                    return (
+                                                        <button
+                                                            key={mode.value}
+                                                            type="button"
+                                                            onClick={() => setFormData(prev => ({ ...prev, work_mode: mode.value }))}
+                                                            className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'border-indigo-600 bg-white text-indigo-950 shadow-md ring-2 ring-indigo-500/20'
+                                                                    : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50 shadow-2xs'
+                                                            }`}
+                                                        >
+                                                            <div className={`p-2.5 rounded-xl transition-colors shrink-0 ${isSelected ? 'bg-indigo-600 text-white shadow-2xs' : 'bg-indigo-50 text-indigo-600'}`}>
+                                                                {mode.icon}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center justify-between">
+                                                                    <span className="block text-xs font-bold text-slate-800">{mode.label}</span>
+                                                                    {isSelected && <span className="w-2 h-2 rounded-full bg-indigo-600"></span>}
+                                                                </div>
+                                                                <span className="text-[11px] text-slate-400 block truncate">{mode.desc}</span>
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            {/* Hybrid In-Office Days Multi-Select */}
+                                            {formData.work_mode === 'Hybrid' && (
+                                                <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 mt-2 shadow-xs">
+                                                    <div className="flex items-center justify-between flex-wrap gap-2 pb-1">
+                                                        <div>
+                                                            <label className="block text-xs font-bold text-slate-900 uppercase tracking-wider">
+                                                                In-Office Days (Monday to Saturday) <span className="text-red-500 font-bold">*</span>
+                                                            </label>
+                                                            <p className="text-[11px] text-slate-500 mt-0.5">
+                                                                Scheduled office days. Hybrid employees can punch WFH remotely with GPS or scan QR badge in the office.
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex items-center gap-2 text-xs">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFormData(prev => ({ ...prev, hybrid_office_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] }))}
+                                                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 hover:border-slate-400 transition-colors shadow-2xs cursor-pointer"
+                                                            >
+                                                                Mon - Fri
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFormData(prev => ({ ...prev, hybrid_office_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] }))}
+                                                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 hover:border-slate-400 transition-colors shadow-2xs cursor-pointer"
+                                                            >
+                                                                Mon - Sat
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setFormData(prev => ({ ...prev, hybrid_office_days: [] }))}
+                                                                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 hover:border-slate-400 transition-colors shadow-2xs cursor-pointer"
+                                                            >
+                                                                Clear
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+                                                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day) => {
+                                                            const isSelected = (formData.hybrid_office_days || []).includes(day);
+                                                            return (
+                                                                <button
+                                                                    key={day}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setFormData(prev => {
+                                                                            const current = prev.hybrid_office_days || [];
+                                                                            const next = current.includes(day)
+                                                                                ? current.filter(d => d !== day)
+                                                                                : [...current, day];
+                                                                            return { ...prev, hybrid_office_days: next };
+                                                                        });
+                                                                    }}
+                                                                    className={`px-2 py-2 rounded-xl text-xs font-bold border transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                                                                        isSelected
+                                                                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                                                            : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400 hover:bg-slate-50'
+                                                                    }`}
+                                                                >
+                                                                    <span className="text-xs font-bold">{day.slice(0, 3)}</span>
+                                                                    <span className="text-[10px] font-normal opacity-80">{day}</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+
+                                                    {errors.hybrid_office_days && (
+                                                        <p className="text-red-500 text-xs font-semibold">{errors.hybrid_office_days}</p>
+                                                    )}
+                                                    {formData.hybrid_office_days && formData.hybrid_office_days.length > 0 && (
+                                                        <p className="text-xs text-indigo-900 font-medium">
+                                                            Office days ({formData.hybrid_office_days.length} days/week): <span className="font-bold">{formData.hybrid_office_days.join(', ')}</span>
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* ROW 2: Credentials, External Access & Leave Quotas (3 boxes) */}
+                                    <div className={`grid grid-cols-1 ${(!id && onboardingMode === 'manual') ? 'lg:grid-cols-3' : 'lg:grid-cols-1 max-w-xl'} gap-6 items-stretch`}>
+                                        {/* Box 3: Employee Invitation & Credentials (Manual onboarding only) */}
+                                        {!id && onboardingMode === 'manual' && (
+                                            <div className="bg-slate-100/70 border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col justify-between space-y-4">
+                                                <div className="flex items-center justify-between pb-3 border-b border-slate-200/70">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="p-2.5 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/60 shadow-2xs">
+                                                            <LuMail className="w-5 h-5" />
+                                                        </div>
+                                                        <div>
+                                                            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                                                                Invitation &amp; Credentials
+                                                            </h3>
+                                                            <p className="text-xs text-slate-500 line-clamp-1">
+                                                                Deliver system login credentials
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <span className={`text-[11px] font-bold px-3 py-1 rounded-full border shadow-2xs shrink-0 ${
+                                                        formData.send_welcome_email
+                                                            ? 'bg-amber-500 text-white border-amber-500'
+                                                            : 'bg-white text-slate-500 border-slate-200'
+                                                    }`}>
+                                                        {formData.send_welcome_email ? 'Enabled' : 'Do Not Send'}
+                                                    </span>
+                                                </div>
+
+                                                <div className={`p-4 rounded-2xl border transition-all ${
+                                                    formData.send_welcome_email 
+                                                        ? 'bg-amber-50/30 border-amber-300 ring-2 ring-amber-500/10 shadow-xs' 
+                                                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
+                                                }`}>
+                                                    <label htmlFor="send_welcome_email" className="flex items-start gap-3.5 cursor-pointer select-none">
+                                                        <div className="pt-0.5">
+                                                            <input
+                                                                type="checkbox"
+                                                                name="send_welcome_email"
+                                                                id="send_welcome_email"
+                                                                checked={formData.send_welcome_email}
+                                                                onChange={handleInputChange}
+                                                                className="w-5 h-5 text-amber-600 border-slate-300 rounded focus:ring-amber-500 cursor-pointer"
+                                                            />
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <span className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                                                Send Welcome Email with Temporary Password
+                                                            </span>
+                                                            <p className="text-[11px] text-slate-500 mt-1">
+                                                                Automatically emails employee login credentials, a temporary password, and a profile completion link upon creation.
+                                                            </p>
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Box 4: External Application Access */}
+                                        <div className="bg-slate-100/70 border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col justify-between space-y-4">
+                                            <div className="flex items-center justify-between pb-3 border-b border-slate-200/70">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="p-2.5 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-2xs">
+                                                        <LuServer className="w-5 h-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                                                            External Application Access
+                                                        </h3>
+                                                        <p className="text-xs text-slate-500 line-clamp-1">
+                                                            Single sign-on access to systems
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <span className={`text-[11px] font-bold px-3 py-1 rounded-full border shadow-2xs shrink-0 ${
+                                                    formData.abis_access
+                                                        ? 'bg-blue-600 text-white border-blue-600'
+                                                        : 'bg-white text-slate-500 border-slate-200'
+                                                }`}>
+                                                    {formData.abis_access ? 'Active Access' : 'Disabled'}
+                                                </span>
+                                            </div>
+
+                                            <div className={`p-4 rounded-2xl border transition-all ${
+                                                formData.abis_access 
+                                                    ? 'bg-blue-50/30 border-blue-300 ring-2 ring-blue-500/10 shadow-xs' 
+                                                    : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
+                                            }`}>
+                                                <label htmlFor="abis_access" className="flex items-start gap-3.5 cursor-pointer select-none">
+                                                    <div className="pt-0.5">
+                                                        <input
+                                                            type="checkbox"
+                                                            name="abis_access"
+                                                            id="abis_access"
+                                                            checked={formData.abis_access}
+                                                            onChange={handleInputChange}
+                                                            className="w-5 h-5 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
+                                                        />
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <span className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                                            Grant ABIS Application Access
+                                                        </span>
+                                                        <p className="text-[11px] text-slate-500 mt-1">
+                                                            Allows the user to authenticate into the external PHP ABIS CRM &amp; enterprise operations system.
+                                                        </p>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        {/* Box 5: Initial Leave Quota Allocation (Manual onboarding only) */}
+                                        {!id && onboardingMode === 'manual' && (
+                                            <div className="bg-slate-100/70 border border-slate-200 rounded-3xl p-6 shadow-xs flex flex-col justify-between space-y-4">
+                                                {/* Header */}
+                                                <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 flex-wrap gap-2">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 shadow-2xs">
+                                                            <LuCalendarCheck className="w-5 h-5" />
+                                                        </div>
+                                                        <div>
+                                                            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                                                                Leave Quota Allocation
+                                                            </h3>
+                                                            <p className="text-xs text-slate-500 line-clamp-1">
+                                                                Seed starting leave balances
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2.5 shrink-0">
+                                                        <span className={`text-xs font-bold px-3 py-1 rounded-full border shadow-2xs ${
+                                                            formData.allocate_leaves 
+                                                                ? 'bg-emerald-600 text-white border-emerald-600' 
+                                                                : 'bg-white text-slate-500 border-slate-200'
+                                                        }`}>
+                                                            {formData.allocate_leaves 
+                                                                ? `${(parseInt(formData.casual_leave_days) || 0) + (parseInt(formData.sick_leave_days) || 0)} Days Total`
+                                                                : 'Disabled'}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            role="switch"
+                                                            aria-checked={formData.allocate_leaves}
+                                                            onClick={() => setFormData(prev => ({
+                                                                ...prev,
+                                                                allocate_leaves: !prev.allocate_leaves,
+                                                                casual_leave_days: prev.casual_leave_days || 6,
+                                                                sick_leave_days: prev.sick_leave_days || 6
+                                                            }))}
+                                                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
+                                                                formData.allocate_leaves ? 'bg-emerald-600' : 'bg-slate-300'
+                                                            }`}
+                                                            title={formData.allocate_leaves ? 'Disable leave allocation' : 'Enable leave allocation'}
+                                                        >
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                                                                    formData.allocate_leaves ? 'translate-x-5' : 'translate-x-0'
+                                                                }`}
+                                                            />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Body */}
+                                                {formData.allocate_leaves ? (
+                                                    <div className="space-y-2.5">
+                                                        {/* Casual Leave */}
+                                                        <div className="bg-white border border-slate-200 hover:border-emerald-300 rounded-2xl p-3 shadow-2xs transition-all flex items-center justify-between gap-3">
+                                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                                <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/80 flex items-center justify-center shrink-0">
+                                                                    <LuSun className="w-4.5 h-4.5" />
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <span className="text-xs font-bold text-slate-800">Casual Leave</span>
+                                                                        <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                                                            Std: 6d
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="text-[11px] text-slate-400 block truncate">Personal &amp; unplanned breaks</span>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-within:bg-white focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
+                                                                <input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    max="365"
+                                                                    name="casual_leave_days"
+                                                                    value={formData.casual_leave_days}
+                                                                    onChange={handleInputChange}
+                                                                    className="w-9 text-center font-bold text-slate-800 text-sm bg-transparent focus:outline-none"
+                                                                    placeholder="6"
+                                                                />
+                                                                <span className="text-xs font-semibold text-slate-400 select-none">days</span>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Sick Leave */}
+                                                        <div className="bg-white border border-slate-200 hover:border-teal-300 rounded-2xl p-3 shadow-2xs transition-all flex items-center justify-between gap-3">
+                                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                                <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 border border-teal-200/80 flex items-center justify-center shrink-0">
+                                                                    <LuHeartPulse className="w-4.5 h-4.5" />
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <span className="text-xs font-bold text-slate-800">Sick Leave</span>
+                                                                        <span className="text-[10px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
+                                                                            Std: 6d
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="text-[11px] text-slate-400 block truncate">Medical &amp; health recovery</span>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus-within:bg-white focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-500/20 transition-all">
+                                                                <input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    max="365"
+                                                                    name="sick_leave_days"
+                                                                    value={formData.sick_leave_days}
+                                                                    onChange={handleInputChange}
+                                                                    className="w-9 text-center font-bold text-slate-800 text-sm bg-transparent focus:outline-none"
+                                                                    placeholder="6"
+                                                                />
+                                                                <span className="text-xs font-semibold text-slate-400 select-none">days</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between text-xs text-slate-500 shadow-2xs">
+                                                        <span>Leave quota is disabled. Employee starts with 0.</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFormData(prev => ({ ...prev, allocate_leaves: true, casual_leave_days: prev.casual_leave_days || 6, sick_leave_days: prev.sick_leave_days || 6 }))}
+                                                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 underline cursor-pointer shrink-0 ml-2"
+                                                        >
+                                                            Enable
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                                {/* Work & Permissions Footer */}
+                                <div className="border-t border-slate-100 pt-6 mt-8 flex justify-between items-center">
+                                    <div>
+                                        {id ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleSubmit(e, true)}
+                                                disabled={loading}
+                                                className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                            >
+                                                <LuSave size={16} /> Save Progress
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={saveLocalDraft}
+                                                className="px-5 py-3 border border-indigo-100 bg-indigo-50/30 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                                <LuSave size={16} /> Save Draft
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="flex gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('system')}
+                                            className="px-6 py-3 border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl transition cursor-pointer"
+                                        >
+                                            Back
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={loading}
+                                            className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl shadow-lg shadow-indigo-100 hover:shadow-indigo-200 transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                        >
+                                            <LuSave size={18} />
+                                            {loading
+                                                ? (id ? 'Saving Profile...' : 'Onboarding Employee...')
+                                                : (id ? 'Save Profile' : 'Onboard Employee')}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                     </form>
                 </>
             )}
@@ -2109,7 +2637,7 @@ const OnboardEmployee = () => {
                             <form onSubmit={handleBulkUploadSubmit} className="space-y-6">
                                 {/* Instructions / Guidelines */}
                                 <div className="p-4 bg-blue-50 border border-blue-100 rounded-2xl text-xs text-blue-800 space-y-2">
-                                    <p className="font-bold flex items-center gap-1">ℹ️ Expected CSV Format & Headers:</p>
+                                    <p className="font-bold flex items-center gap-1.5"><LuInfo className="w-4 h-4 text-blue-600 shrink-0" /> Expected CSV Format & Headers:</p>
                                     <p>Ensure your CSV file contains a header row matching the fields below (case-insensitive):</p>
                                     <div className="overflow-x-auto">
                                         <table className="w-full text-left border-collapse border border-blue-100/80 bg-white rounded-xl overflow-hidden mt-1 text-[11px] shadow-sm">
@@ -2266,7 +2794,8 @@ const OnboardEmployee = () => {
                                         <div className="max-h-[120px] overflow-y-auto px-4 py-3 text-xs space-y-1.5 text-red-700 font-semibold">
                                             {bulkUploadSummary.errors.map((err, idx) => (
                                                 <div key={idx} className="flex items-center gap-1.5">
-                                                    <span>⚠️</span> <span>{err}</span>
+                                                    <LuTriangleAlert className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                                                    <span>{err}</span>
                                                 </div>
                                             ))}
                                         </div>

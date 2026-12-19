@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { LuClock, LuCheck, LuX, LuChevronDown, LuChevronUp, LuSearch, LuFilter, LuArrowUpDown } from "react-icons/lu";
+import { LuClock, LuCheck, LuX, LuChevronDown, LuChevronUp, LuSearch, LuFilter, LuArrowUpDown, LuFileText, LuMapPin } from "react-icons/lu";
 import { FiRefreshCw } from "react-icons/fi";
 import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
@@ -11,7 +11,7 @@ import OnDutyLocationMap from '../components/OnDutyLocationMap';
 import { calculateLeaveDays, formatLeaveDuration } from '../utils/dateUtils';
 import { formatInTimezone, formatTimeOnly, formatDateOnly, parseAppTimezone } from '../utils/timezone.util';
 
-import { fetchRoles, canApproveLeave, canApproveOnDuty, canApproveTimeOff } from '../utils/roleUtils';
+import { fetchRoles, canApproveLeave, canApproveOnDuty, canApproveTimeOff, getHierarchyLevel } from '../utils/roleUtils';
 import TableSortIcon from '../components/TableSortIcon';
 
 // Helper to format dates without timezone conversion
@@ -58,6 +58,13 @@ const Approvals = () => {
     });
     const [selectedItems, setSelectedItems] = useState(new Set());
     const [manageableStaffMembers, setManageableStaffMembers] = useState([]);
+    const [, setSettingsVersion] = useState(0);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     // Modals State
     const [detailsModal, setDetailsModal] = useState({ show: false, item: null, type: null });
@@ -78,6 +85,57 @@ const Approvals = () => {
     const [bulkRejectionModal, setBulkRejectionModal] = useState({ show: false, reason: '', action: '', showError: false });
     const [bulkProcessing, setBulkProcessing] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
+    const [holidaysMap, setHolidaysMap] = useState({});
+
+    // Check if current user cannot approve this item (self request or higher authority)
+    const getApprovalRestriction = (item) => {
+        if (!currentUser || !item) return null;
+        const currentStaffId = Number(currentUser.staffid || currentUser.id);
+        const itemStaffId = Number(item.staff_id);
+        if (currentStaffId && itemStaffId && currentStaffId === itemStaffId) {
+            return {
+                reason: 'self',
+                label: 'Self Request',
+                tooltip: 'You cannot approve or reject your own request',
+                badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
+            };
+        }
+        const requestingUserRole = item.tblstaff?.role;
+        if (requestingUserRole && currentUser.role) {
+            const approverLevel = getHierarchyLevel(currentUser.role);
+            const requesterLevel = getHierarchyLevel(requestingUserRole);
+            if (approverLevel > requesterLevel) {
+                return {
+                    reason: 'higher_authority',
+                    label: 'Higher Authority',
+                    tooltip: 'You cannot approve or reject requests from a higher role member',
+                    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200'
+                };
+            }
+        }
+        return null;
+    };
+
+    useEffect(() => {
+        const fetchHolidays = async () => {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                const res = await axios.get(`${API_BASE_URL}/api/holidays?status=1`, {
+                    headers: { 'x-access-token': token }
+                });
+                const map = {};
+                (res.data || []).forEach(h => {
+                    const dStr = (h.holiday_date || h.date)?.split('T')[0];
+                    if (dStr) map[dStr] = h.holiday_name || h.name;
+                });
+                setHolidaysMap(map);
+            } catch (e) {
+                console.error("Error fetching holidays in Approvals:", e);
+            }
+        };
+        fetchHolidays();
+    }, []);
 
     // Permission states
     const [userPermissions, setUserPermissions] = useState({
@@ -365,7 +423,7 @@ const Approvals = () => {
             console.error('Error updating status:', error);
             const errorMsg = error.response?.data?.message || 'Failed to update request';
             setError(errorMsg);
-            // Removed extra toast popup per user request
+            toast.error(errorMsg);
         } finally {
             setProcessingId(null);
         }
@@ -379,7 +437,8 @@ const Approvals = () => {
         });
     };
 
-    const handleSelectItem = (key) => {
+    const handleSelectItem = (key, item = null) => {
+        if (item && getApprovalRestriction(item)) return;
         const newSelected = new Set(selectedItems);
         if (newSelected.has(key)) {
             newSelected.delete(key);
@@ -392,13 +451,16 @@ const Approvals = () => {
     const handleSelectAll = (type) => {
         // type: 'leave', 'onduty', 'timeoff'
         let items = [];
-        if (type === 'leave') items = leaveApprovals;
-        else if (type === 'timeoff') items = timeOffApprovals;
-        else items = onDutyApprovals;
+        if (type === 'leave') items = sortedAndFilteredLeaveApprovals;
+        else if (type === 'timeoff') items = sortedAndFilteredTimeOffApprovals;
+        else items = sortedAndFilteredOnDutyApprovals;
+
+        const approvableItems = items.filter(item => !getApprovalRestriction(item));
+        const allKeys = approvableItems.map(item => `${type}-${item.id}`);
+
+        if (allKeys.length === 0) return;
 
         const newSelected = new Set(selectedItems);
-
-        const allKeys = items.map(item => `${type}-${item.id}`);
         const allSelected = allKeys.every(key => newSelected.has(key));
 
         if (allSelected) {
@@ -411,7 +473,7 @@ const Approvals = () => {
 
     const handleBulkAction = (action) => {
         if (selectedItems.size === 0) {
-            alert('Please select at least one item');
+            toast.error('Please select at least one item');
             return;
         }
 
@@ -447,7 +509,7 @@ const Approvals = () => {
 
                 const item = items.find(i => i.id === parseInt(id));
                 return { item, type };
-            }).filter(u => u.item); // Filter out any undefined items
+            }).filter(u => u.item && !getApprovalRestriction(u.item)); // Filter out unapprovable items
 
             for (const { item, type } of updates) {
                 let endpoint = '';
@@ -635,7 +697,50 @@ const Approvals = () => {
 
     const getTotalPages = (dataLength) => Math.ceil(dataLength / rowsPerPage);
 
+    const formatDateForModal = (item, type, customHolidaysMap = holidaysMap) => {
+        if (!item) return 'N/A';
 
+        // Time-Off: Show time range and duration in hours
+        if (type === 'timeoff' || item.type === 'timeoff') {
+            const date = item.date ? formatDateOnly(item.date) : '';
+            const startTime = item.start_time ? formatTimeOnly(item.start_time) : '';
+            const endTime = item.end_time ? formatTimeOnly(item.end_time) : '';
+            const duration = calculateTimeOffDuration(item.start_time, item.end_time);
+
+            return (
+                <span>
+                    {startTime} - {endTime} (On {date}) <span className="text-red-600 font-bold ml-1">( {duration} )</span>
+                </span>
+            );
+        }
+
+        // Leave: Show date range with days
+        if (type === 'leave' || item.type === 'leave') {
+            const startFormatted = formatDateOnly(item.start_date);
+            const endFormatted = formatDateOnly(item.end_date);
+            const activeHolidays = customHolidaysMap || holidaysMap || {};
+            const daysCount = calculateLeaveDays(item.start_date, item.end_date, activeHolidays) - (item.is_half_day === true || item.is_half_day === 1 ? 0.5 : 0);
+            const daysText = formatLeaveDuration(daysCount, { lowercase: true });
+
+            if (startFormatted !== endFormatted) {
+                return (
+                    <span>
+                        {startFormatted} - {endFormatted} <span className="text-red-600 font-bold ml-1">( {daysText} )</span>
+                    </span>
+                );
+            } else {
+                return (
+                    <span>
+                        {startFormatted} <span className="text-red-600 font-bold ml-1">( {daysText} )</span>
+                    </span>
+                );
+            }
+        }
+
+        // On-Duty: Show date-time range
+        const startFormatted = formatInTimezone(item.start_time);
+        return startFormatted;
+    };
 
     const DataTablesFooter = ({ pageData, type }) => {
         // Get separate counts based on table type
@@ -714,14 +819,8 @@ const Approvals = () => {
 
     return (
         <div className="p-6 font-sans min-h-screen bg-[var(--bg-primary)] transition-colors duration-300">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-[var(--text-main)]">Approvals & Requests</h1>
-                    <p className="text-[var(--text-muted)] mt-1">Manage {statusFilter.toLowerCase()} leave and on-duty requests</p>
-                </div>
-
-                {/* Status Tabs */}
+            {/* Status Tabs */}
+            <div className="flex justify-end items-center mb-6">
                 <div className="bg-transparent p-1 inline-flex gap-4">
                     {[
                         { id: 'Pending', icon: <LuClock />, color: 'amber' },
@@ -883,7 +982,10 @@ const Approvals = () => {
                                                     <input
                                                         type="checkbox"
                                                         onChange={() => handleSelectAll('leave')}
-                                                        checked={leaveApprovals.length > 0 && selectedItems.size === leaveApprovals.map(i => `leave-${i.id}`).filter(k => selectedItems.has(k)).length}
+                                                        checked={(() => {
+                                                            const approvable = sortedAndFilteredLeaveApprovals.filter(i => !getApprovalRestriction(i));
+                                                            return approvable.length > 0 && approvable.every(i => selectedItems.has(`leave-${i.id}`));
+                                                        })()}
                                                         className="w-4 h-4 rounded accent-blue-600"
                                                     />
                                                 </th>
@@ -908,12 +1010,19 @@ const Approvals = () => {
                                                 >
                                                     {statusFilter === 'Pending' && (
                                                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedItems.has(`leave-${req.id}`)}
-                                                                onChange={() => handleSelectItem(`leave-${req.id}`)}
-                                                                className="w-4 h-4 rounded accent-[#2E5090]"
-                                                            />
+                                                            {(() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={selectedItems.has(`leave-${req.id}`)}
+                                                                        onChange={() => handleSelectItem(`leave-${req.id}`, req)}
+                                                                        disabled={!!restriction}
+                                                                        className="w-4 h-4 rounded accent-[#2E5090] disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                        title={restriction ? restriction.tooltip : "Select"}
+                                                                    />
+                                                                );
+                                                            })()}
                                                         </td>
                                                     )}
                                                     <td className="px-3 py-2">
@@ -933,7 +1042,7 @@ const Approvals = () => {
                                                         </span>
                                                     </td>
                                                     <td className="px-3 py-2 text-sm text-gray-600">
-                                                        {formatLeaveDuration(calculateLeaveDays(req.start_date, req.end_date) - (req.is_half_day === true || req.is_half_day === 1 ? 0.5 : 0))}
+                                                        {formatLeaveDuration(calculateLeaveDays(req.start_date, req.end_date, holidaysMap) - (req.is_half_day === true || req.is_half_day === 1 ? 0.5 : 0))}
                                                     </td>
                                                     <td className="px-3 py-2">
                                                         <div className="text-sm text-gray-900">
@@ -959,47 +1068,69 @@ const Approvals = () => {
                                                     )}
                                                     <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                                                         {!isHistory ? (
-                                                            <div className="flex justify-end gap-2">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'approved', 'leave')}
-                                                                    disabled={processingId === `leave-${req.id}-approved`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `leave-${req.id}-approved` ? '...' : 'Approve'}
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'rejected', 'leave')}
-                                                                    disabled={processingId === `leave-${req.id}-rejected`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `leave-${req.id}-rejected` ? '...' : 'Reject'}
-                                                                </button>
-                                                            </div>
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                if (restriction) {
+                                                                    return (
+                                                                        <div className="flex justify-end">
+                                                                            <span
+                                                                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${restriction.badgeClass}`}
+                                                                                title={restriction.tooltip}
+                                                                            >
+                                                                                {restriction.label}
+                                                                            </span>
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                                return (
+                                                                    <div className="flex justify-end gap-2">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'approved', 'leave')}
+                                                                            disabled={processingId === `leave-${req.id}-approved`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `leave-${req.id}-approved` ? '...' : 'Approve'}
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'rejected', 'leave')}
+                                                                            disabled={processingId === `leave-${req.id}-rejected`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `leave-${req.id}-rejected` ? '...' : 'Reject'}
+                                                                        </button>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         ) : (
-                                                            <div className="flex items-center justify-end gap-3">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'pending', 'leave')}
-                                                                    disabled={processingId === `leave-${req.id}-pending`}
-                                                                    className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 transition-colors"
-                                                                    title="Revert to Pending"
-                                                                >
-                                                                    Revert
-                                                                </button>
-                                                                {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
-                                                                    <button
-                                                                        onClick={() => setEditReasonModal({
-                                                                            show: true,
-                                                                            item: req,
-                                                                            type: 'leave',
-                                                                            reason: req.rejection_reason || ''
-                                                                        })}
-                                                                        className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
-                                                                    >
-                                                                        Edit Reason
-                                                                    </button>
-                                                                )}
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <div className="flex items-center justify-end gap-3">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'pending', 'leave')}
+                                                                            disabled={processingId === `leave-${req.id}-pending` || !!restriction}
+                                                                            className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                                                            title={restriction ? restriction.tooltip : "Revert to Pending"}
+                                                                        >
+                                                                            Revert
+                                                                        </button>
+                                                                        {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
+                                                                            <button
+                                                                                onClick={() => setEditReasonModal({
+                                                                                    show: true,
+                                                                                    item: req,
+                                                                                    type: 'leave',
+                                                                                    reason: req.rejection_reason || ''
+                                                                                })}
+                                                                                className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
+                                                                            >
+                                                                                Edit Reason
+                                                                            </button>
+                                                                        )}
 
-                                                            </div>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         )}
                                                     </td>
                                                 </tr>
@@ -1026,7 +1157,10 @@ const Approvals = () => {
                                                     <input
                                                         type="checkbox"
                                                         onChange={() => handleSelectAll('timeoff')}
-                                                        checked={timeOffApprovals.length > 0 && selectedItems.size === timeOffApprovals.map(i => `timeoff-${i.id}`).filter(k => selectedItems.has(k)).length}
+                                                        checked={(() => {
+                                                            const approvable = sortedAndFilteredTimeOffApprovals.filter(i => !getApprovalRestriction(i));
+                                                            return approvable.length > 0 && approvable.every(i => selectedItems.has(`timeoff-${i.id}`));
+                                                        })()}
                                                         className="w-4 h-4 rounded accent-blue-600"
                                                     />
                                                 </th>
@@ -1051,12 +1185,19 @@ const Approvals = () => {
                                                 >
                                                     {statusFilter === 'Pending' && (
                                                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedItems.has(`timeoff-${req.id}`)}
-                                                                onChange={() => handleSelectItem(`timeoff-${req.id}`)}
-                                                                className="w-4 h-4 rounded accent-[#2E5090]"
-                                                            />
+                                                            {(() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={selectedItems.has(`timeoff-${req.id}`)}
+                                                                        onChange={() => handleSelectItem(`timeoff-${req.id}`, req)}
+                                                                        disabled={!!restriction}
+                                                                        className="w-4 h-4 rounded accent-[#2E5090] disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                        title={restriction ? restriction.tooltip : "Select"}
+                                                                    />
+                                                                );
+                                                            })()}
                                                         </td>
                                                     )}
                                                     <td className="px-3 py-2">
@@ -1100,47 +1241,69 @@ const Approvals = () => {
                                                     )}
                                                     <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                                                         {!isHistory ? (
-                                                            <div className="flex justify-end gap-2">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'approved', 'timeoff')}
-                                                                    disabled={processingId === `timeoff-${req.id}-approved`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `timeoff-${req.id}-approved` ? '...' : 'Approve'}
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'rejected', 'timeoff')}
-                                                                    disabled={processingId === `timeoff-${req.id}-rejected`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `timeoff-${req.id}-rejected` ? '...' : 'Reject'}
-                                                                </button>
-                                                            </div>
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                if (restriction) {
+                                                                    return (
+                                                                        <div className="flex justify-end">
+                                                                            <span
+                                                                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${restriction.badgeClass}`}
+                                                                                title={restriction.tooltip}
+                                                                            >
+                                                                                {restriction.label}
+                                                                            </span>
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                                return (
+                                                                    <div className="flex justify-end gap-2">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'approved', 'timeoff')}
+                                                                            disabled={processingId === `timeoff-${req.id}-approved`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `timeoff-${req.id}-approved` ? '...' : 'Approve'}
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'rejected', 'timeoff')}
+                                                                            disabled={processingId === `timeoff-${req.id}-rejected`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `timeoff-${req.id}-rejected` ? '...' : 'Reject'}
+                                                                        </button>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         ) : (
-                                                            <div className="flex items-center justify-end gap-3">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'pending', 'timeoff')}
-                                                                    disabled={processingId === `timeoff-${req.id}-pending`}
-                                                                    className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 transition-colors"
-                                                                    title="Revert to Pending"
-                                                                >
-                                                                    Revert
-                                                                </button>
-                                                                {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
-                                                                    <button
-                                                                        onClick={() => setEditReasonModal({
-                                                                            show: true,
-                                                                            item: req,
-                                                                            type: 'timeoff',
-                                                                            reason: req.rejection_reason || ''
-                                                                        })}
-                                                                        className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
-                                                                    >
-                                                                        Edit Reason
-                                                                    </button>
-                                                                )}
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <div className="flex items-center justify-end gap-3">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'pending', 'timeoff')}
+                                                                            disabled={processingId === `timeoff-${req.id}-pending` || !!restriction}
+                                                                            className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                                                            title={restriction ? restriction.tooltip : "Revert to Pending"}
+                                                                        >
+                                                                            Revert
+                                                                        </button>
+                                                                        {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
+                                                                            <button
+                                                                                onClick={() => setEditReasonModal({
+                                                                                    show: true,
+                                                                                    item: req,
+                                                                                    type: 'timeoff',
+                                                                                    reason: req.rejection_reason || ''
+                                                                                })}
+                                                                                className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
+                                                                            >
+                                                                                Edit Reason
+                                                                            </button>
+                                                                        )}
 
-                                                            </div>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         )}
                                                     </td>
                                                 </tr>
@@ -1166,8 +1329,11 @@ const Approvals = () => {
                                                 <th className="px-3 py-2 w-10">
                                                     <input
                                                         type="checkbox"
-                                                        onChange={() => handleSelectAll(false)}
-                                                        checked={onDutyApprovals.length > 0 && selectedItems.size === onDutyApprovals.map(i => `onduty-${i.id}`).filter(k => selectedItems.has(k)).length}
+                                                        onChange={() => handleSelectAll('onduty')}
+                                                        checked={(() => {
+                                                            const approvable = sortedAndFilteredOnDutyApprovals.filter(i => !getApprovalRestriction(i));
+                                                            return approvable.length > 0 && approvable.every(i => selectedItems.has(`onduty-${i.id}`));
+                                                        })()}
                                                         className="w-4 h-4 rounded accent-blue-600"
                                                     />
                                                 </th>
@@ -1191,12 +1357,19 @@ const Approvals = () => {
                                                 >
                                                     {statusFilter === 'Pending' && (
                                                         <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selectedItems.has(`onduty-${req.id}`)}
-                                                                onChange={() => handleSelectItem(`onduty-${req.id}`)}
-                                                                className="w-4 h-4 rounded accent-[#2E5090]"
-                                                            />
+                                                            {(() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={selectedItems.has(`onduty-${req.id}`)}
+                                                                        onChange={() => handleSelectItem(`onduty-${req.id}`, req)}
+                                                                        disabled={!!restriction}
+                                                                        className="w-4 h-4 rounded accent-[#2E5090] disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                        title={restriction ? restriction.tooltip : "Select"}
+                                                                    />
+                                                                );
+                                                            })()}
                                                         </td>
                                                     )}
                                                     <td className="px-3 py-2">
@@ -1239,47 +1412,69 @@ const Approvals = () => {
                                                     )}
                                                     <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                                                         {!isHistory ? (
-                                                            <div className="flex justify-end gap-2">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'approved', 'onduty')}
-                                                                    disabled={processingId === `onduty-${req.id}-approved`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `onduty-${req.id}-approved` ? '...' : 'Approve'}
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'rejected', 'onduty')}
-                                                                    disabled={processingId === `onduty-${req.id}-rejected`}
-                                                                    className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
-                                                                >
-                                                                    {processingId === `onduty-${req.id}-rejected` ? '...' : 'Reject'}
-                                                                </button>
-                                                            </div>
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                if (restriction) {
+                                                                    return (
+                                                                        <div className="flex justify-end">
+                                                                            <span
+                                                                                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold border ${restriction.badgeClass}`}
+                                                                                title={restriction.tooltip}
+                                                                            >
+                                                                                {restriction.label}
+                                                                            </span>
+                                                                        </div>
+                                                                    );
+                                                                }
+                                                                return (
+                                                                    <div className="flex justify-end gap-2">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'approved', 'onduty')}
+                                                                            disabled={processingId === `onduty-${req.id}-approved`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-green-50 text-green-700 rounded hover:bg-green-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `onduty-${req.id}-approved` ? '...' : 'Approve'}
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'rejected', 'onduty')}
+                                                                            disabled={processingId === `onduty-${req.id}-rejected`}
+                                                                            className="inline-flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100 transition-colors text-sm font-medium"
+                                                                        >
+                                                                            {processingId === `onduty-${req.id}-rejected` ? '...' : 'Reject'}
+                                                                        </button>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         ) : (
-                                                            <div className="flex items-center justify-end gap-3">
-                                                                <button
-                                                                    onClick={() => handleUpdateStatus(req, 'pending', 'onduty')}
-                                                                    disabled={processingId === `onduty-${req.id}-pending`}
-                                                                    className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 transition-colors"
-                                                                    title="Revert to Pending"
-                                                                >
-                                                                    Revert
-                                                                </button>
-                                                                {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
-                                                                    <button
-                                                                        onClick={() => setEditReasonModal({
-                                                                            show: true,
-                                                                            item: req,
-                                                                            type: 'onduty',
-                                                                            reason: req.rejection_reason || ''
-                                                                        })}
-                                                                        className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
-                                                                    >
-                                                                        Edit Reason
-                                                                    </button>
-                                                                )}
+                                                            (() => {
+                                                                const restriction = getApprovalRestriction(req);
+                                                                return (
+                                                                    <div className="flex items-center justify-end gap-3">
+                                                                        <button
+                                                                            onClick={() => handleUpdateStatus(req, 'pending', 'onduty')}
+                                                                            disabled={processingId === `onduty-${req.id}-pending` || !!restriction}
+                                                                            className="px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 rounded text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                                                            title={restriction ? restriction.tooltip : "Revert to Pending"}
+                                                                        >
+                                                                            Revert
+                                                                        </button>
+                                                                        {statusFilter === 'Rejected' && req.manager_id && currentUser && (Number(currentUser.id) === Number(req.manager_id) || Number(currentUser.staffid) === Number(req.manager_id)) && (
+                                                                            <button
+                                                                                onClick={() => setEditReasonModal({
+                                                                                    show: true,
+                                                                                    item: req,
+                                                                                    type: 'onduty',
+                                                                                    reason: req.rejection_reason || ''
+                                                                                })}
+                                                                                className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded text-sm font-medium transition-colors"
+                                                                            >
+                                                                                Edit Reason
+                                                                            </button>
+                                                                        )}
 
-                                                            </div>
+                                                                    </div>
+                                                                );
+                                                            })()
                                                         )}
                                                     </td>
                                                 </tr>
@@ -1310,7 +1505,7 @@ const Approvals = () => {
                     <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-scaleIn border border-gray-200">
                         <div className="p-6 bg-red-50 border-b border-red-200 text-red-900 flex justify-between items-center">
                             <h2 className="text-lg font-bold">Reject {rejectionModal.type === 'leave' ? 'Leave' : (rejectionModal.type === 'timeoff' ? 'Time-Off' : 'On-Duty')} Request</h2>
-                            <button onClick={() => setRejectionModal({ ...rejectionModal, show: false })} className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center hover:bg-red-200 transition-colors text-red-600">✕</button>
+                            <button onClick={() => setRejectionModal({ ...rejectionModal, show: false })} className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center hover:bg-red-200 transition-colors text-red-600"><LuX className="w-4 h-4" /></button>
                         </div>
                         <div className="p-6">
                             {rejectionModal.item && (
@@ -1319,7 +1514,8 @@ const Approvals = () => {
                                     <p className="text-sm text-gray-600"><strong>Title:</strong> {rejectionModal.item.title || rejectionModal.item.client_name || rejectionModal.item.leave_type || rejectionModal.type}</p>
                                     <p className="text-sm text-gray-600"><strong>Date:</strong> {formatDateForModal(
                                         rejectionModal.item,
-                                        rejectionModal.type
+                                        rejectionModal.type,
+                                        holidaysMap
                                     )}</p>
                                 </div>
                             )}
@@ -1371,7 +1567,7 @@ const Approvals = () => {
                     <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-scaleIn border border-gray-200">
                         <div className="p-6 bg-[#2E5090] text-white flex justify-between items-center">
                             <h2 className="text-xl font-bold">Bulk Rejection</h2>
-                            <button onClick={() => setBulkRejectionModal({ ...bulkRejectionModal, show: false })} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">✕</button>
+                            <button onClick={() => setBulkRejectionModal({ ...bulkRejectionModal, show: false })} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors"><LuX className="w-4 h-4" /></button>
                         </div>
                         <div className="p-6">
                             <p className="text-sm text-gray-500 font-medium mb-4">Provide a unified reason for rejecting all selected requests.</p>
@@ -1422,7 +1618,7 @@ const Approvals = () => {
                     <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-scaleIn border border-gray-200">
                         <div className="p-6 bg-[#2E5090] text-white flex justify-between items-center">
                             <h2 className="text-xl font-bold">Amend Reason</h2>
-                            <button onClick={() => setEditReasonModal({ ...editReasonModal, show: false })} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">✕</button>
+                            <button onClick={() => setEditReasonModal({ ...editReasonModal, show: false })} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors"><LuX className="w-4 h-4" /></button>
                         </div>
                         <div className="p-6">
                             <p className="text-sm text-gray-500 font-medium mb-4">Modify the existing rejection reason for this record.</p>
@@ -1470,7 +1666,8 @@ const Approvals = () => {
                                     <p className="text-sm text-gray-600"><strong>Title:</strong> {confirmationModal.item.title || confirmationModal.item.client_name || confirmationModal.item.leave_type || confirmationModal.type}</p>
                                     <p className="text-sm text-gray-600"><strong>Date:</strong> {formatDateForModal(
                                         confirmationModal.item,
-                                        confirmationModal.type
+                                        confirmationModal.type,
+                                        holidaysMap
                                     )}</p>
                                 </div>
                             )}
@@ -1513,7 +1710,7 @@ const Approvals = () => {
 
                             <div className="flex items-center gap-3">
                                 <div className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center text-2xl font-bold shadow-inner border border-white/20">
-                                    {detailsModal.type === 'leave' ? '📄' : (detailsModal.type === 'timeoff' ? '⏱️' : '📍')}
+                                    {detailsModal.type === 'leave' ? <LuFileText className="w-6 h-6 text-white" /> : (detailsModal.type === 'timeoff' ? <LuClock className="w-6 h-6 text-white" /> : <LuMapPin className="w-6 h-6 text-white" />)}
                                 </div>
                                 <div>
                                     <h2 className="text-xl font-bold">
@@ -1575,7 +1772,7 @@ const Approvals = () => {
                                     <p className="text-xs font-bold text-[#2E5090] tracking-wide">Application Period</p>
                                     <p className="text-base font-semibold text-gray-900">
                                         {detailsModal.type === 'leave'
-                                            ? formatLeaveDuration(calculateLeaveDays(detailsModal.item.start_date, detailsModal.item.end_date) - (detailsModal.item.is_half_day === true || detailsModal.item.is_half_day === 1 ? 0.5 : 0))
+                                            ? formatLeaveDuration(calculateLeaveDays(detailsModal.item.start_date, detailsModal.item.end_date, holidaysMap) - (detailsModal.item.is_half_day === true || detailsModal.item.is_half_day === 1 ? 0.5 : 0))
                                             : (detailsModal.type === 'timeoff'
                                                 ? calculateTimeOffDuration(detailsModal.item.start_time, detailsModal.item.end_time)
                                                 : calculateOnDutyDuration(detailsModal.item.start_time, detailsModal.item.end_time))
@@ -1689,26 +1886,43 @@ const Approvals = () => {
                                     Cancel
                                 </button>
                                 {detailsModal.item.status === 'Pending' && (
-                                    <div className="flex gap-2">
-                                        <button
-                                            onClick={() => {
-                                                handleUpdateStatus(detailsModal.item, 'rejected', detailsModal.type);
-                                                setDetailsModal({ ...detailsModal, show: false });
-                                            }}
-                                            className="px-6 py-2.5 bg-red-600 text-white rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-red-700 transition-all shadow-md"
-                                        >
-                                            Reject
-                                        </button>
-                                        <button
-                                            onClick={() => {
-                                                handleUpdateStatus(detailsModal.item, 'approved', detailsModal.type);
-                                                setDetailsModal({ ...detailsModal, show: false });
-                                            }}
-                                            className="px-6 py-2.5 bg-green-600 text-white rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-green-700 transition-all shadow-md shadow-green-100"
-                                        >
-                                            Approve Request
-                                        </button>
-                                    </div>
+                                    (() => {
+                                        const restriction = getApprovalRestriction(detailsModal.item);
+                                        if (restriction) {
+                                            return (
+                                                <div className="flex items-center">
+                                                    <span
+                                                        className={`px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider border ${restriction.badgeClass}`}
+                                                        title={restriction.tooltip}
+                                                    >
+                                                        {restriction.label}
+                                                    </span>
+                                                </div>
+                                            );
+                                        }
+                                        return (
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        handleUpdateStatus(detailsModal.item, 'rejected', detailsModal.type);
+                                                        setDetailsModal({ ...detailsModal, show: false });
+                                                    }}
+                                                    className="px-6 py-2.5 bg-red-600 text-white rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-red-700 transition-all shadow-md"
+                                                >
+                                                    Reject
+                                                </button>
+                                                <button
+                                                    onClick={() => {
+                                                        handleUpdateStatus(detailsModal.item, 'approved', detailsModal.type);
+                                                        setDetailsModal({ ...detailsModal, show: false });
+                                                    }}
+                                                    className="px-6 py-2.5 bg-green-600 text-white rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-green-700 transition-all shadow-md shadow-green-100"
+                                                >
+                                                    Approve Request
+                                                </button>
+                                            </div>
+                                        );
+                                    })()
                                 )}
                             </div>
                         </div>
@@ -1753,50 +1967,6 @@ const calculateTimeOffDuration = (startTime, endTime) => {
 const formatApprovalDate = (dateString) => {
     if (!dateString) return '—';
     return formatInTimezone(dateString);
-};
-
-const formatDateForModal = (item, type) => {
-    if (!item) return 'N/A';
-
-    // Time-Off: Show time range and duration in hours
-    if (type === 'timeoff' || item.type === 'timeoff') {
-        const date = item.date ? formatDateOnly(item.date) : '';
-        const startTime = item.start_time ? formatTimeOnly(item.start_time) : '';
-        const endTime = item.end_time ? formatTimeOnly(item.end_time) : '';
-        const duration = calculateTimeOffDuration(item.start_time, item.end_time);
-
-        return (
-            <span>
-                {startTime} - {endTime} (On {date}) <span className="text-red-600 font-bold ml-1">( {duration} )</span>
-            </span>
-        );
-    }
-
-    // Leave: Show date range with days
-    if (type === 'leave' || item.type === 'leave') {
-        const startFormatted = formatDateOnly(item.start_date);
-        const endFormatted = formatDateOnly(item.end_date);
-        const daysCount = calculateLeaveDays(item.start_date, item.end_date) - (item.is_half_day === true || item.is_half_day === 1 ? 0.5 : 0);
-        const daysText = formatLeaveDuration(daysCount, { lowercase: true });
-
-        if (startFormatted !== endFormatted) {
-            return (
-                <span>
-                    {startFormatted} - {endFormatted} <span className="text-red-600 font-bold ml-1">( {daysText} )</span>
-                </span>
-            );
-        } else {
-            return (
-                <span>
-                    {startFormatted} <span className="text-red-600 font-bold ml-1">( {daysText} )</span>
-                </span>
-            );
-        }
-    }
-
-    // On-Duty: Show date-time range
-    const startFormatted = formatInTimezone(item.start_time);
-    return startFormatted;
 };
 
 export default Approvals;

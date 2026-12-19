@@ -2,38 +2,20 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { LuLock, LuShieldAlert, LuUserCheck, LuSignature, LuCheck, LuUndo2, LuArrowRight, LuPlus, LuTrash2, LuUser, LuEye, LuCalendar, LuCamera } from "react-icons/lu";
+import { LuLock, LuShieldAlert, LuUserCheck, LuSignature, LuCheck, LuUndo2, LuArrowRight, LuPlus, LuTrash2, LuUser, LuEye, LuCalendar } from "react-icons/lu";
 import API_BASE_URL from '../config/api.config';
-import { formatDateOnly, getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate } from '../utils/timezone.util';
+import { formatDateOnly, getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate, getCurrentInAppTimezone } from '../utils/timezone.util';
 import { fetchRoles, canAccessWebApp, isSelfServiceOnly } from '../utils/roleUtils';
-import * as faceapi from '@vladmandic/face-api';
 
 const FirstTimeLoginFlow = () => {
     const navigate = useNavigate();
     const axiosInstance = axios;
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
-    const [auditData, setAuditData] = useState(null);
     const [auditLoading, setAuditLoading] = useState(false);
+    const [auditData, setAuditData] = useState(null);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [showDobModal, setShowDobModal] = useState(false);
-    const [modelsLoaded, setModelsLoaded] = useState(false);
-    const [faceDetected, setFaceDetected] = useState(false);
-    const [registeringFace, setRegisteringFace] = useState(false);
-    const faceVideoRef = useRef(null);
-    const faceStreamRef = useRef(null);
-    const faceDetectIntervalRef = useRef(null);
-
-    // Guided multi-profile face registration states
-    const [registrationStep, setRegistrationStep] = useState('FRONT'); // 'FRONT' | 'LEFT' | 'RIGHT' | 'CONFIRM'
-    const registrationStepRef = useRef('FRONT');
-    const [frontProfileSnap, setFrontProfileSnap] = useState(null);
-    const [leftProfileSnap, setLeftProfileSnap] = useState(null);
-    const [rightProfileSnap, setRightProfileSnap] = useState(null);
-
-    const frontDescriptorRef = useRef(null);
-    const leftDescriptorRef = useRef(null);
-    const rightDescriptorRef = useRef(null);
 
     const handleResolveDob = () => {
         setShowDobModal(false);
@@ -50,6 +32,13 @@ const FirstTimeLoginFlow = () => {
     // Initial flags from localStorage
     const mustChangePassword = localStorage.getItem('mustChangePassword') === 'true';
     const mustCompleteDeclaration = localStorage.getItem('mustCompleteDeclaration') === 'true';
+
+    const [, setSettingsVersion] = useState(0);
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     // Form States
     const [passwordData, setPasswordData] = useState({
@@ -119,7 +108,7 @@ const FirstTimeLoginFlow = () => {
             // (e.g. date_of_birth) so the password submit validation/payload has it.
             fetchMyProfile();
         } else {
-            navigate('/'); // Fallback if no gating flags
+            handleFinishFlow(); // Safely redirect to user's landing page
         }
     }, []);
 
@@ -133,6 +122,20 @@ const FirstTimeLoginFlow = () => {
             setAuditData(response.data);
             
             const pInfo = response.data.profile_info || {};
+
+            // If employee declaration has already been submitted or onboarding completed, skip Step 2
+            const isDeclarationDone = pInfo.onboarding_status === 'Completed' || pInfo.onboarding_status === 'Pending_HR_Approval' || pInfo.consent_given;
+            if (isDeclarationDone) {
+                localStorage.setItem('mustCompleteDeclaration', 'false');
+                const stillMustChangePassword = localStorage.getItem('mustChangePassword') === 'true';
+                if (!stillMustChangePassword) {
+                    await handleFinishFlow();
+                    return;
+                } else {
+                    setStep(1); // Only prompt password update
+                }
+            }
+
             setEditForm({
                 firstname: response.data.firstname || '',
                 lastname: response.data.lastname || '',
@@ -223,7 +226,7 @@ const FirstTimeLoginFlow = () => {
                 setEditForm(prev => ({ ...prev, date_of_birth: '', age: '' }));
             } else {
                 const birthDate = new Date(parsed);
-                const today = new Date();
+                const today = getCurrentInAppTimezone().full;
                 let ageVal = today.getFullYear() - birthDate.getFullYear();
                 const monthDiff = today.getMonth() - birthDate.getMonth();
                 if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) ageVal--;
@@ -347,7 +350,7 @@ const FirstTimeLoginFlow = () => {
         e.preventDefault();
         setPasswordError('');
 
-        if (!editForm.date_of_birth) {
+        if (mustCompleteDeclaration && !editForm.date_of_birth) {
             setPasswordError('Date of birth is required.');
             setShowDobModal(true);
             return;
@@ -427,7 +430,7 @@ const FirstTimeLoginFlow = () => {
     };
 
     const submitDeclaration = async (newPassword, signatureData = null) => {
-        if (!editForm.date_of_birth) {
+        if (mustCompleteDeclaration && !editForm.date_of_birth) {
             toast.error('Date of birth is required.');
             setShowDobModal(true);
             return;
@@ -485,9 +488,15 @@ const FirstTimeLoginFlow = () => {
             localStorage.setItem('mustChangePassword', 'false');
             localStorage.setItem('mustCompleteDeclaration', 'false');
 
-            // Move to Step 3: Face ID Registration
-            setStep(3);
-            startFaceCamera();
+            // Update stored user profile with any submitted changes
+            const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+            if (editForm.firstname) storedUser.firstname = editForm.firstname;
+            if (editForm.lastname) storedUser.lastname = editForm.lastname;
+            if (editForm.gender) storedUser.gender = editForm.gender;
+            localStorage.setItem('user', JSON.stringify(storedUser));
+
+            toast.success('Password updated successfully!');
+            await handleFinishFlow();
         } catch (err) {
             console.error('Error completing verification:', err);
             const errMsg = err.response?.data?.message || 'Failed to complete profile verification.';
@@ -576,231 +585,29 @@ const FirstTimeLoginFlow = () => {
         }
     };
 
-    useEffect(() => {
-        return () => {
-            stopFaceCamera();
-        };
-    }, []);
-
-    // Load Face API Models
-    const loadFaceModels = async () => {
-        if (modelsLoaded) return true;
-        try {
-            await faceapi.nets.ssdMobilenetv1.loadFromUri('/models');
-            await faceapi.nets.faceLandmark68Net.loadFromUri('/models');
-            await faceapi.nets.faceRecognitionNet.loadFromUri('/models');
-            setModelsLoaded(true);
-            return true;
-        } catch (err) {
-            console.log('Failed loading local models, trying CDN...', err);
-            try {
-                const CDN_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-                await faceapi.nets.ssdMobilenetv1.loadFromUri(CDN_URL);
-                await faceapi.nets.faceLandmark68Net.loadFromUri(CDN_URL);
-                await faceapi.nets.faceRecognitionNet.loadFromUri(CDN_URL);
-                setModelsLoaded(true);
-                return true;
-            } catch (cdnErr) {
-                console.error('All model loading attempts failed:', cdnErr);
-                toast.error('Face Identification Model Loading Failed.');
-                return false;
-            }
-        }
-    };
-
-    const calculateYawRatio = (landmarks) => {
-        if (!landmarks) return 1.0;
-        try {
-            const jaw = landmarks.getJawOutline();
-            const nose = landmarks.getNose();
-            if (!jaw || jaw.length < 15 || !nose || nose.length < 4) return 1.0;
-            const noseTip = nose[3];
-            const leftCheek = jaw[2];
-            const rightCheek = jaw[14];
-            const dist = (pt1, pt2) => Math.hypot(pt1.x - pt2.x, pt1.y - pt2.y);
-            const distLeft = dist(noseTip, leftCheek);
-            const distRight = dist(noseTip, rightCheek);
-            if (distRight === 0) return 1.0;
-            return distLeft / distRight;
-        } catch {
-            return 1.0;
-        }
-    };
-
-    const captureRegistrationSnapshot = () => {
-        const video = faceVideoRef.current;
-        if (!video) return null;
-        const vW = video.videoWidth || 640;
-        const vH = video.videoHeight || 480;
-        const dW = video.clientWidth || vW;
-        const dH = video.clientHeight || vH;
-        const scale = Math.max(dW / vW, dH / vH);
-        const vD = Math.min(160 / scale, vW, vH);
-        const sx = Math.max(0, (vW - vD) / 2);
-        const sy = Math.max(0, (vH - vD) / 2);
-        const canvas = document.createElement('canvas');
-        canvas.width = 300;
-        canvas.height = 300;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, sx, sy, vD, vD, 0, 0, 300, 300);
-        return canvas.toDataURL('image/jpeg', 0.85);
-    };
-
-    const startFaceCamera = async () => {
-        try {
-            const hasModels = await loadFaceModels();
-            if (!hasModels) return;
-
-            // Reset registration steps on camera start
-            setRegistrationStep('FRONT');
-            registrationStepRef.current = 'FRONT';
-            setFrontProfileSnap(null);
-            setLeftProfileSnap(null);
-            setRightProfileSnap(null);
-            frontDescriptorRef.current = null;
-            leftDescriptorRef.current = null;
-            rightDescriptorRef.current = null;
-
-            const stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { width: 640, height: 480, facingMode: "user" } 
-            });
-            if (faceVideoRef.current) {
-                faceVideoRef.current.srcObject = stream;
-            }
-            faceStreamRef.current = stream;
-
-            faceDetectIntervalRef.current = setInterval(async () => {
-                if (faceVideoRef.current && faceapi.nets.ssdMobilenetv1.params) {
-                    try {
-                        const detection = await faceapi.detectSingleFace(
-                            faceVideoRef.current, 
-                            new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })
-                        ).withFaceLandmarks().withFaceDescriptor();
-
-                        if (!detection) {
-                            setFaceDetected(false);
-                            return;
-                        }
-                        setFaceDetected(true);
-
-                        if (registrationStepRef.current === 'CONFIRM') return;
-
-                        const yawRatio = calculateYawRatio(detection.landmarks);
-
-                        if (registrationStepRef.current === 'FRONT') {
-                            if (yawRatio >= 0.85 && yawRatio <= 1.15) {
-                                const snap = captureRegistrationSnapshot();
-                                frontDescriptorRef.current = Array.from(detection.descriptor);
-                                setFrontProfileSnap(snap);
-                                registrationStepRef.current = 'LEFT';
-                                setRegistrationStep('LEFT');
-                                toast.success("Front profile captured! Now turn your head LEFT.", { id: 'reg-front-toast' });
-                            }
-                        } else if (registrationStepRef.current === 'LEFT') {
-                            if (yawRatio < 0.65) {
-                                const snap = captureRegistrationSnapshot();
-                                leftDescriptorRef.current = Array.from(detection.descriptor);
-                                setLeftProfileSnap(snap);
-                                registrationStepRef.current = 'RIGHT';
-                                setRegistrationStep('RIGHT');
-                                toast.success("Left profile captured! Now turn your head RIGHT.", { id: 'reg-left-toast' });
-                            }
-                        } else if (registrationStepRef.current === 'RIGHT') {
-                            if (yawRatio > 1.50) {
-                                const snap = captureRegistrationSnapshot();
-                                rightDescriptorRef.current = Array.from(detection.descriptor);
-                                setRightProfileSnap(snap);
-                                registrationStepRef.current = 'CONFIRM';
-                                setRegistrationStep('CONFIRM');
-                                stopFaceCamera(); // stop camera feed, user is in confirm screen
-                                toast.success("Right profile captured! Review profiles and submit.", { id: 'reg-right-toast' });
-                            }
-                        }
-                    } catch (err) {
-                        console.error("Error in registration loop:", err);
-                    }
-                }
-            }, 250);
-        } catch (err) {
-            console.error("Error accessing webcam:", err);
-            toast.error("Webcam access denied or unavailable.");
-        }
-    };
-
-    const stopFaceCamera = () => {
-        if (faceDetectIntervalRef.current) {
-            clearInterval(faceDetectIntervalRef.current);
-            faceDetectIntervalRef.current = null;
-        }
-        if (faceStreamRef.current) {
-            faceStreamRef.current.getTracks().forEach(track => track.stop());
-            faceStreamRef.current = null;
-        }
-        if (faceVideoRef.current) {
-            faceVideoRef.current.srcObject = null;
-        }
-        setFaceDetected(false);
-    };
-
-    const handleRegisterFace = async () => {
-        if (!frontDescriptorRef.current || !leftDescriptorRef.current || !rightDescriptorRef.current) {
-            toast.error("Multi-angle facial registration is incomplete. Please repeat the steps.");
-            return;
-        }
-        setRegisteringFace(true);
-
-        try {
-            const token = localStorage.getItem('token');
-            const response = await axios.post(`${API_BASE_URL}/api/attendance/register-face`, {
-                faceDescriptor: frontDescriptorRef.current,
-                faceDescriptorLeft: leftDescriptorRef.current,
-                faceDescriptorRight: rightDescriptorRef.current,
-                profileImage: frontProfileSnap
-            }, {
-                headers: { 'x-access-token': token }
-            });
-
-            toast.success(response.data.message || 'Face registered successfully!');
-            stopFaceCamera();
-            setShowSuccessModal(true);
-        } catch (err) {
-            console.error('Error registering face:', err);
-            toast.error(err.response?.data?.message || 'Failed to register face.');
-        } finally {
-            setRegisteringFace(false);
-        }
-    };
-
     const handleFinishFlow = async () => {
         setShowSuccessModal(false);
         const user = JSON.parse(localStorage.getItem('user') || '{}');
         
-        if (user && user.role) {
-            try {
-                // Ensure roles are cached/fetched
-                await fetchRoles();
-                
-                const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-                if (isMobileDevice) {
-                    navigate('/my-requests');
-                    return;
-                }
-
-                if (!canAccessWebApp(user.role)) {
-                    navigate('/my-requests');
-                    return;
-                }
-
-                if (isSelfServiceOnly(user.role)) {
-                    navigate('/my-requests');
-                    return;
-                }
-            } catch (err) {
-                console.error('Error redirecting after first time login flow:', err);
+        try {
+            // Ensure roles are cached/fetched
+            await fetchRoles();
+            
+            const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            if (isMobileDevice) {
+                navigate('/my-requests');
+                return;
             }
+
+            if (isSelfServiceOnly(user?.role) || !canAccessWebApp(user?.role)) {
+                navigate('/my-requests');
+                return;
+            }
+        } catch (err) {
+            console.error('Error redirecting after first time login flow:', err);
         }
         
-        navigate('/'); // Redirect to standard dashboard!
+        navigate('/'); // Redirect to standard executive dashboard for managers/admins!
     };
 
     return (
@@ -809,8 +616,14 @@ const FirstTimeLoginFlow = () => {
                 {/* Header indicators */}
                 <div className="flex items-center justify-between mb-8 border-b border-slate-100 pb-5">
                     <div>
-                        <h1 className="text-3xl font-black text-[#1e1b4b]">Profile Setup & Audit</h1>
-                        <p className="text-base text-slate-500 mt-1.5">Please complete the mandatory first-time verification steps.</p>
+                        <h1 className="text-3xl font-black text-[#1e1b4b]">
+                            {mustCompleteDeclaration ? 'Profile Setup & Audit' : 'Set New Password'}
+                        </h1>
+                        <p className="text-base text-slate-500 mt-1.5">
+                            {mustCompleteDeclaration 
+                                ? 'Please complete the mandatory first-time verification steps.' 
+                                : 'To secure your account, please set a new permanent password.'}
+                        </p>
                     </div>
                     {/* Stepper indicator badges */}
                     <div className="flex gap-2">
@@ -1591,141 +1404,6 @@ const FirstTimeLoginFlow = () => {
                         ) : (
                             <p className="text-center text-sm text-rose-500 font-bold">Failed to load audit profile. Refresh page.</p>
                         )}
-                    </div>
-                )}
-
-                {/* STEP 3: FACE ID REGISTRATION (OPTIONAL) */}
-                {step === 3 && (
-                    <div className="bg-white rounded-3xl border border-gray-100 shadow-xl p-8 max-w-2xl mx-auto space-y-6 text-center">
-                        <div className="flex flex-col items-center">
-                            <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-[#1e1b4b] flex items-center justify-center mb-4">
-                                <LuCamera size={28} />
-                            </div>
-                            <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight">Register Face ID</h2>
-                            <p className="text-gray-500 text-sm mt-1">
-                                Secure your account and enable instant checking at the front desk webcam.
-                            </p>
-                        </div>
-
-                        {/* Guided UI Checklist Bar */}
-                        <div className="flex justify-center gap-6 mb-6">
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-14 h-14 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${frontProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {frontProfileSnap ? (
-                                        <img src={frontProfileSnap} alt="Front Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[10px]">Front</span>
-                                    )}
-                                </div>
-                                <span className={`text-[10px] font-bold ${registrationStep === 'FRONT' ? 'text-indigo-600' : 'text-gray-400'}`}>1. Look Straight</span>
-                            </div>
-
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-14 h-14 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${leftProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {leftProfileSnap ? (
-                                        <img src={leftProfileSnap} alt="Left Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[10px]">Left</span>
-                                    )}
-                                </div>
-                                <span className={`text-[10px] font-bold ${registrationStep === 'LEFT' ? 'text-indigo-600' : 'text-gray-400'}`}>2. Turn Left</span>
-                            </div>
-
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-14 h-14 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${rightProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {rightProfileSnap ? (
-                                        <img src={rightProfileSnap} alt="Right Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[10px]">Right</span>
-                                    )}
-                                </div>
-                                <span className={`text-[10px] font-bold ${registrationStep === 'RIGHT' ? 'text-indigo-600' : 'text-gray-400'}`}>3. Turn Right</span>
-                            </div>
-                        </div>
-
-                        {/* Camera Window */}
-                        {registrationStep !== 'CONFIRM' ? (
-                            <div className="relative aspect-video max-w-md mx-auto bg-[#0f172a] rounded-2xl overflow-hidden border border-slate-700/50 flex items-center justify-center shadow-inner">
-                                <video 
-                                    ref={faceVideoRef}
-                                    autoPlay 
-                                    muted 
-                                    playsInline 
-                                    className="w-full h-full object-cover transform -scale-x-100"
-                                />
-                                
-                                <div className="absolute inset-0 border-2 border-dashed border-sky-400/20 rounded-2xl pointer-events-none flex items-center justify-center">
-                                    <div className={`w-40 h-40 border-2 rounded-full pointer-events-none transition-all duration-300 ${
-                                        faceDetected ? 'border-emerald-500/80 bg-emerald-500/5 scale-105 animate-pulse' : 'border-sky-400/30 scale-100'
-                                    }`}>
-                                        <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-sky-400 to-transparent animate-pulse absolute top-1/2 left-0" />
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-6 max-w-md mx-auto text-center space-y-4 animate-fade-in">
-                                <div className="flex justify-center items-center gap-1.5 text-emerald-700 font-bold text-sm">
-                                    <LuCheck className="w-5 h-5 bg-emerald-500 text-white rounded-full p-0.5" />
-                                    <span>All 3 Profiles Captured Successfully!</span>
-                                </div>
-                                <div className="flex justify-center gap-4 pt-2">
-                                    <div className="text-center">
-                                        <img src={frontProfileSnap} className="w-20 h-20 rounded-xl border border-gray-200 object-cover mx-auto" alt="Front Profile" />
-                                        <span className="text-[10px] text-gray-400 font-medium mt-1 block">Front</span>
-                                    </div>
-                                    <div className="text-center">
-                                        <img src={leftProfileSnap} className="w-20 h-20 rounded-xl border border-gray-200 object-cover mx-auto" alt="Left Profile" />
-                                        <span className="text-[10px] text-gray-400 font-medium mt-1 block">Left</span>
-                                    </div>
-                                    <div className="text-center">
-                                        <img src={rightProfileSnap} className="w-20 h-20 rounded-xl border border-gray-200 object-cover mx-auto" alt="Right Profile" />
-                                        <span className="text-[10px] text-gray-400 font-medium mt-1 block">Right</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="p-3 bg-slate-50 rounded-xl max-w-md mx-auto">
-                            <p className="text-xs font-semibold text-slate-600">
-                                {registrationStep === 'FRONT' && (faceDetected ? '✅ Looking straight detected. Capturing...' : '🔍 Look straight at the camera.')}
-                                {registrationStep === 'LEFT' && '⬅️ Turn your head LEFT.'}
-                                {registrationStep === 'RIGHT' && '➡️ Turn your head RIGHT.'}
-                                {registrationStep === 'CONFIRM' && '✅ Press Register below to submit.'}
-                            </p>
-                        </div>
-
-                        <div className="flex gap-4 max-w-md mx-auto pt-4">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    stopFaceCamera();
-                                    setShowSuccessModal(true);
-                                }}
-                                className="flex-1 py-4 bg-gray-50 hover:bg-gray-100 border text-gray-700 font-bold rounded-xl text-sm transition"
-                                disabled={registeringFace}
-                            >
-                                Skip Setup
-                            </button>
-                            
-                            {registrationStep === 'CONFIRM' ? (
-                                <button
-                                    type="button"
-                                    onClick={handleRegisterFace}
-                                    className="flex-1 py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-sm transition shadow-lg shadow-indigo-600/10 flex items-center justify-center gap-2 cursor-pointer"
-                                    disabled={registeringFace}
-                                >
-                                    {registeringFace ? 'Registering...' : 'Register Face'}
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => startFaceCamera()}
-                                    className="flex-1 py-4 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl text-sm transition cursor-pointer"
-                                >
-                                    Restart Scan
-                                </button>
-                            )}
-                        </div>
                     </div>
                 )}
             </div>

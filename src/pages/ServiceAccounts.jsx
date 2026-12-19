@@ -7,6 +7,7 @@ import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
 import TableSortIcon from '../components/TableSortIcon';
 import { fetchRoles as fetchRolesUtil, canManageServiceAccounts } from '../utils/roleUtils';
+import { formatInTimezone } from '../utils/timezone.util';
 
 const ServiceAccounts = () => {
     const navigate = useNavigate();
@@ -21,6 +22,15 @@ const ServiceAccounts = () => {
     const [saving, setSaving] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const [, setSettingsVersion] = useState(0);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -28,7 +38,8 @@ const ServiceAccounts = () => {
         email: '',
         password: '',
         role_id: '',
-        active: true
+        active: true,
+        context_path: ''
     });
 
     const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -113,6 +124,10 @@ const ServiceAccounts = () => {
                     aValue = a.active ? 1 : 0;
                     bValue = b.active ? 1 : 0;
                     break;
+                case 'context_path':
+                    aValue = (a.context_path || '').toString().toLowerCase();
+                    bValue = (b.context_path || '').toString().toLowerCase();
+                    break;
                 case 'last_login':
                     aValue = a.last_login ? new Date(a.last_login).getTime() : 0;
                     bValue = b.last_login ? new Date(b.last_login).getTime() : 0;
@@ -136,7 +151,8 @@ const ServiceAccounts = () => {
             email: '',
             password: '',
             role_id: roles[0]?.id || '',
-            active: true
+            active: true,
+            context_path: ''
         });
         setShowPassword(false);
         setShowModal(true);
@@ -149,26 +165,33 @@ const ServiceAccounts = () => {
             email: account.email,
             password: '', // keep blank unless rotating secret
             role_id: account.role_id,
-            active: account.active
+            active: account.active,
+            context_path: account.context_path || ''
         });
         setShowPassword(false);
         setShowModal(true);
     };
 
-    const handleDeleteAccount = async (id, name) => {
-        if (!window.confirm(`Are you sure you want to delete service account "${name}"? This action cannot be undone.`)) {
-            return;
-        }
+    const handleDeleteAccount = (account) => {
+        setDeleteTarget(account);
+    };
+
+    const confirmDeleteAccount = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
 
         try {
             const token = localStorage.getItem('token');
-            await axios.delete(`${API_BASE_URL}/api/admin/service-accounts/${id}`, {
+            await axios.delete(`${API_BASE_URL}/api/admin/service-accounts/${deleteTarget.id}`, {
                 headers: { 'x-access-token': token }
             });
             toast.success('Service account deleted successfully');
             fetchServiceAccounts();
+            setDeleteTarget(null);
         } catch (err) {
             toast.error(err.response?.data?.message || 'Failed to delete service account');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -177,7 +200,7 @@ const ServiceAccounts = () => {
 
         // Basic validation
         if (!formData.name.trim()) return toast.error('Name is required');
-        if (!formData.email.trim()) return toast.error('Email is required');
+        if (!formData.email.trim()) return toast.error('Username is required');
         if (!editingAccount && !formData.password) return toast.error('Password is required');
         if (!formData.role_id) return toast.error('Please assign a role');
 
@@ -190,7 +213,8 @@ const ServiceAccounts = () => {
                     name: formData.name,
                     email: formData.email,
                     role_id: parseInt(formData.role_id),
-                    active: formData.active
+                    active: formData.active,
+                    context_path: formData.context_path ? formData.context_path.trim() : null
                 };
                 if (formData.password) {
                     updatePayload.password = formData.password;
@@ -205,7 +229,8 @@ const ServiceAccounts = () => {
                     name: formData.name,
                     email: formData.email,
                     password: formData.password,
-                    role_id: parseInt(formData.role_id)
+                    role_id: parseInt(formData.role_id),
+                    context_path: formData.context_path ? formData.context_path.trim() : null
                 };
                 await axios.post(`${API_BASE_URL}/api/admin/service-accounts`, createPayload, {
                     headers: { 'x-access-token': token }
@@ -240,12 +265,8 @@ const ServiceAccounts = () => {
             {loading && (
                 <ModernLoader size="container" message="Fetching service accounts..." fullScreen={false} />
             )}
-            {/* Header */}
-            <div className="flex justify-between items-center mb-6">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900">Service Accounts</h1>
-                    <p className="text-gray-600">Manage system-level service credentials with custom role assignments</p>
-                </div>
+            {/* Actions */}
+            <div className="flex justify-end items-center mb-6">
                 <button
                     onClick={handleOpenAddModal}
                     className="flex items-center gap-2 px-4 py-2 text-white bg-blue-700 rounded-lg hover:opacity-90 transition"
@@ -304,6 +325,14 @@ const ServiceAccounts = () => {
                             </th>
                             <th className="px-6 py-3 text-left">
                                 <button
+                                    onClick={() => handleSort('context_path')}
+                                    className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                                >
+                                    Context Path <TableSortIcon column="context_path" sortConfig={sortConfig} />
+                                </button>
+                            </th>
+                            <th className="px-6 py-3 text-left">
+                                <button
                                     onClick={() => handleSort('last_login')}
                                     className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
                                 >
@@ -316,7 +345,7 @@ const ServiceAccounts = () => {
                     <tbody>
                         {accounts.length === 0 ? (
                             <tr>
-                                <td colSpan="6" className="px-6 py-8 text-center text-gray-500">
+                                <td colSpan="7" className="px-6 py-8 text-center text-gray-500">
                                     No service accounts found
                                 </td>
                             </tr>
@@ -338,9 +367,20 @@ const ServiceAccounts = () => {
                                             {account.active ? 'Active' : 'Inactive'}
                                         </span>
                                     </td>
+                                    <td className="px-6 py-4">
+                                        {account.context_path ? (
+                                            <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-mono font-medium bg-slate-100 text-slate-800 border border-slate-200">
+                                                {account.context_path}
+                                            </span>
+                                        ) : (
+                                            <span className="text-xs text-gray-400 italic">
+                                                Default (/)
+                                            </span>
+                                        )}
+                                    </td>
                                     <td className="px-6 py-4 text-gray-600 text-sm">
                                         {account.last_login
-                                            ? new Date(account.last_login).toLocaleString()
+                                            ? formatInTimezone(account.last_login)
                                             : 'Never logged in'}
                                     </td>
                                     <td className="px-6 py-4 text-right">
@@ -353,11 +393,11 @@ const ServiceAccounts = () => {
                                                 <FiEdit2 className="w-5 h-5" />
                                             </button>
                                             <button
-                                                onClick={() => handleDeleteAccount(account.id, account.name)}
-                                                className="text-red-600 hover:text-red-900"
-                                                title="Delete"
+                                                onClick={() => handleDeleteAccount(account)}
+                                                className="p-1.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition"
+                                                title="Delete Service Account"
                                             >
-                                                <FiTrash2 className="w-5 h-5" />
+                                                <FiTrash2 className="w-4 h-4" />
                                             </button>
                                         </div>
                                     </td>
@@ -399,18 +439,21 @@ const ServiceAccounts = () => {
                                 />
                             </div>
 
-                            {/* Email */}
+                            {/* Username / Email */}
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Email Address (Login Username) *
+                                    Username / Email *
                                 </label>
                                 <input
-                                    type="email"
-                                    placeholder="e.g., kiosk-service@abis.com"
+                                    type="text"
+                                    placeholder="e.g., front-desk, kiosk_01, or kiosk@abis.com"
                                     value={formData.email}
                                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700 font-mono"
                                 />
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Can be any username or identifier (does not need to be an email address).
+                                </p>
                             </div>
 
                             {/* Password */}
@@ -456,6 +499,23 @@ const ServiceAccounts = () => {
                                 </p>
                             </div>
 
+                            {/* Context Path (Landing Route) */}
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Context Path (Landing Route)
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g., /dashboard or /attendance"
+                                    value={formData.context_path}
+                                    onChange={(e) => setFormData({ ...formData, context_path: e.target.value })}
+                                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-700 font-mono text-sm"
+                                />
+                                <p className="text-xs text-gray-500 mt-1">
+                                    Target URL path to automatically navigate to after login (e.g. <span className="font-mono text-blue-600 font-medium">/dashboard</span>, <span className="font-mono text-blue-600 font-medium">/attendance</span>).
+                                </p>
+                            </div>
+
                             {/* Status - Only show when editing */}
                             {editingAccount && (
                                 <div className="flex items-center justify-between border border-gray-200 bg-gray-50 rounded-lg p-3">
@@ -492,6 +552,47 @@ const ServiceAccounts = () => {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {deleteTarget && (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-slate-100">
+                        <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center mx-auto mb-5 text-rose-600 shadow-sm">
+                            <FiTrash2 size={28} />
+                        </div>
+                        <h3 className="text-xl font-black text-slate-900 text-center mb-2">Delete Service Account?</h3>
+                        <p className="text-sm text-slate-500 text-center leading-relaxed mb-6">
+                            Are you sure you want to delete service account <strong className="text-slate-800">"{deleteTarget.name}"</strong>?
+                            This action cannot be undone and will revoke API access for this account.
+                        </p>
+                        <div className="flex gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deleting}
+                                className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmDeleteAccount}
+                                disabled={deleting}
+                                className="flex-1 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-sm transition shadow-lg shadow-rose-600/20 flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                                {deleting ? (
+                                    <>
+                                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                        Deleting...
+                                    </>
+                                ) : (
+                                    'Yes, Delete'
+                                )}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

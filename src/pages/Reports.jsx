@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { FiPlusCircle, FiMinusCircle } from 'react-icons/fi';
+import toast from 'react-hot-toast';
+import { FiPlusCircle, FiMinusCircle, FiInfo, FiBarChart2, FiFileText, FiAlertTriangle, FiDownload } from 'react-icons/fi';
 import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
 import { calculateLeaveDays, formatLeaveDuration } from '../utils/dateUtils';
@@ -10,6 +11,7 @@ import { formatInTimezone, formatTimeOnly, formatDateOnly, getCurrentInAppTimezo
 
 import TableSortIcon from '../components/TableSortIcon';
 import MonthlySummaryReport from '../components/MonthlySummaryReport';
+import DateFilterInput from '../components/DateFilterInput';
 
 const Reports = () => {
     const navigate = useNavigate();
@@ -49,6 +51,13 @@ const Reports = () => {
     const [typeFilter, setTypeFilter] = useState('both');
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(10);
+    const [, setSettingsVersion] = useState(0);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     const user = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -167,7 +176,17 @@ const Reports = () => {
         const end = parseAppTimezone(checkOut);
         if (!start || !end) return '-';
 
-        const diffMs = end.getTime() - start.getTime();
+        let diffMs = end.getTime() - start.getTime();
+        if (diffMs <= 0) {
+            const inMins = start.getHours() * 60 + start.getMinutes();
+            const outMins = end.getHours() * 60 + end.getMinutes();
+            if (outMins > inMins) {
+                diffMs = (outMins - inMins) * 60 * 1000;
+            } else {
+                return '-';
+            }
+        }
+
         const diffMins = Math.floor(diffMs / 60000);
         const hours = Math.floor(diffMins / 60);
         const mins = diffMins % 60;
@@ -285,7 +304,7 @@ const Reports = () => {
 
             const exportData = response.data.reports || [];
             if (exportData.length === 0) {
-                alert('No data to export');
+                toast.error('No data to export');
                 return;
             }
 
@@ -350,9 +369,28 @@ const Reports = () => {
                 ];
             });
 
+            const summaryRow = [
+                'TOTAL',
+                `${exportData.length} Records`,
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                ''
+            ];
+
             const csv = [
                 headers.join(','),
-                ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+                ...rows.map(row => row.map(cell => `"${cell}"`).join(',')),
+                summaryRow.map(cell => `"${cell}"`).join(',')
             ].join('\n');
 
             // Add UTF-8 BOM for proper Excel compatibility
@@ -362,7 +400,7 @@ const Reports = () => {
             const a = document.createElement('a');
             a.href = url;
             // Generate filename using Monthly Report convention
-            const dateObj = new Date();
+            const dateObj = getCurrentInAppTimezone().full;
             const dd = String(dateObj.getDate()).padStart(2, '0');
             const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
             const yy = String(dateObj.getFullYear()).slice(-2);
@@ -376,7 +414,7 @@ const Reports = () => {
             window.URL.revokeObjectURL(url);
         } catch (err) {
             console.error('Export failed:', err);
-            alert('Failed to export data');
+            toast.error('Failed to export data');
         }
     };
 
@@ -426,18 +464,29 @@ const Reports = () => {
         );
     }
 
-    if (!hasPermission) return null;
+    if (!hasPermission) {
+        return (
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <div className="text-center p-8 bg-white rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto">
+                    <div className="w-14 h-14 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-red-100">
+                        <FiAlertTriangle className="w-6 h-6" />
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">Access Restricted</h2>
+                    <p className="text-sm text-gray-500 mb-6">You don't have permission to view organizational reports.</p>
+                    <button
+                        onClick={() => navigate('/my-requests')}
+                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm shadow-sm transition-all"
+                    >
+                        Go to My Requests
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div>
-            <div className="mb-8">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-3xl font-black text-[#1e1b4b] tracking-tight">Reports</h1>
-                        <p className="text-gray-500 mt-1 text-sm">View and export leave, on-duty and time-off records</p>
-                    </div>
-                </div>
-            </div>
+
 
             {/* Tab Switcher (Sliding Pill) */}
             <div className="mb-8 flex justify-center w-full" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
@@ -448,19 +497,19 @@ const Reports = () => {
                     />
                     <button
                         onClick={() => setActiveTab('monthly')}
-                        className={`relative z-10 px-6 py-3 text-sm font-semibold capitalize tracking-wider transition-colors duration-300 w-56 text-center rounded-full focus:outline-none ${
-                            activeTab === 'monthly' ? 'text-white' : 'text-gray-500 hover:text-gray-800'
-                        }`}
+                        className={`relative z-10 px-6 py-3 text-sm font-semibold capitalize tracking-wider transition-colors duration-300 w-56 text-center rounded-full focus:outline-none inline-flex items-center justify-center gap-2 ${activeTab === 'monthly' ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                            }`}
                     >
-                        📊 Monthly Summary
+                        <FiBarChart2 className="w-4 h-4" />
+                        <span>Monthly Summary</span>
                     </button>
                     <button
                         onClick={() => setActiveTab('detailed')}
-                        className={`relative z-10 px-6 py-3 text-sm font-semibold capitalize tracking-wider transition-colors duration-300 w-56 text-center rounded-full focus:outline-none ${
-                            activeTab === 'detailed' ? 'text-white' : 'text-gray-500 hover:text-gray-800'
-                        }`}
+                        className={`relative z-10 px-6 py-3 text-sm font-semibold capitalize tracking-wider transition-colors duration-300 w-56 text-center rounded-full focus:outline-none inline-flex items-center justify-center gap-2 ${activeTab === 'detailed' ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                            }`}
                     >
-                        📋 Detailed Reports
+                        <FiFileText className="w-4 h-4" />
+                        <span>Detailed Reports</span>
                     </button>
                 </div>
             </div>
@@ -468,461 +517,478 @@ const Reports = () => {
             {activeTab === 'monthly' ? (
                 <MonthlySummaryReport />
             ) : (
-            <>
+                <>
 
-            {/* Error Message */}
-            {error && (
-                <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4">
-                    <p className="text-red-800 font-medium">⚠️ {error}</p>
-                </div>
-            )}
+                    {/* Error Message */}
+                    {error && (
+                        <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center gap-2">
+                            <FiAlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                            <p className="text-red-800 font-medium">{error}</p>
+                        </div>
+                    )}
 
-            {/* Summary Stats moved to Page Info due to pagination */}
-            <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="text-sm text-gray-500">
-                    <span className="font-medium text-gray-700">Total Records Found:</span> {totalItems}
-                </div>
-
-                <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700">Rows per page:</label>
-                    <select
-                        value={limit}
-                        onChange={handleLimitChange}
-                        className="px-2 py-1 bg-white border border-gray-300 rounded-md text-sm focus:outline-none focus:border-blue-500"
-                    >
-                        <option value={5}>5</option>
-                        <option value={10}>10</option>
-                        <option value={25}>25</option>
-                        <option value={50}>50</option>
-                        <option value={100}>100</option>
-                    </select>
-                </div>
-            </div>
-
-            {/* Filters */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-4 mb-6">
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Record Type</label>
-                        <select
-                            value={typeFilter}
-                            onChange={(e) => handleFilterChange(setTypeFilter, e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
-                        >
-                            <option value="both">All (Leave, On-Duty & Time-Off)</option>
-                            <option value="leave">Leave Only</option>
-                            <option value="onduty">On-Duty Only</option>
-                            <option value="timeoff">Time-Off Only</option>
-                        </select>
+                    {/* Attendance Notice */}
+                    <div className="mb-4 flex items-start sm:items-center gap-3 px-4 py-3 bg-blue-50/80 border border-blue-200/90 rounded-xl text-xs text-blue-900 shadow-sm">
+                        <FiInfo className="text-blue-600 shrink-0 text-base mt-0.5 sm:mt-0" />
+                        <p>
+                            <span className="font-bold text-blue-950">Note:</span> Attendance and shift punch records are not included in this Detailed Report. This report is dedicated to Leave, Time-Off, and On-Duty requests only.
+                        </p>
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Filter by User</label>
-                        <select
-                            value={selectedUserId}
-                            onChange={(e) => handleFilterChange(setSelectedUserId, e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
-                        >
-                            <option value="">All Users</option>
-                            {users.map(user => (
-                                <option key={user.staffid} value={user.staffid}>
-                                    {user.firstname} {user.lastname}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
-                        <div>
-                            <select
-                                value={datePreset}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    setDatePreset(val);
-                                    setPage(1);
-                                    if (val === 'today') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        const d = now.toISOString().slice(0, 10);
-                                        setStartDate(d); setEndDate(d);
-                                    } else if (val === 'thismonth') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        const s = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-                                        const e = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
-                                        setStartDate(s); setEndDate(e);
-                                    } else if (val === 'lastmonth') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        const s = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 10);
-                                        const e = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().slice(0, 10);
-                                        setStartDate(s); setEndDate(e);
-                                    } else if (val === 'thisyear') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        const s = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
-                                        const e = new Date(now.getFullYear(), 11, 31).toISOString().slice(0, 10);
-                                        setStartDate(s); setEndDate(e);
-                                    } else if (val === 'lastyear') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        const s = new Date(now.getFullYear() - 1, 0, 1).toISOString().slice(0, 10);
-                                        const e = new Date(now.getFullYear() - 1, 11, 31).toISOString().slice(0, 10);
-                                        setStartDate(s); setEndDate(e);
-                                    } else if (val === 'thisquarter' || val === 'lastquarter') {
-                                        const now = getCurrentInAppTimezone().full;
-                                        let qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-                                        let year = now.getFullYear();
-                                        if (val === 'lastquarter') {
-                                            qStartMonth -= 3;
-                                            if (qStartMonth < 0) { qStartMonth += 12; year -= 1; }
-                                        }
-                                        const s = new Date(year, qStartMonth, 1).toISOString().slice(0, 10);
-                                        const e = new Date(year, qStartMonth + 3, 0).toISOString().slice(0, 10);
-                                        setStartDate(s); setEndDate(e);
-                                    } else if (val === 'custom') {
-                                        setStartDate(''); setEndDate('');
-                                    } else {
-                                        setStartDate(''); setEndDate('');
-                                    }
-                                }}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
-                            >
-                                <option value="today">Today</option>
-                                <option value="7days">Last 7 Days</option>
-                                <option value="30days">Last 30 Days</option>
-                                <option value="90days">Last 90 Days</option>
-                                <option value="thismonth">This Month</option>
-                                <option value="lastmonth">Last Month</option>
-                                <option value="thisquarter">This Quarter</option>
-                                <option value="lastquarter">Last Quarter</option>
-                                <option value="thisyear">This Year</option>
-                                <option value="lastyear">Last Year</option>
-                                <option value="custom">Custom Range</option>
-                            </select>
 
-                            {datePreset === 'custom' && (
-                                <div className="flex gap-2 mt-2">
-                                    <input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }} className="w-1/2 px-2 py-1 border border-gray-300 rounded" />
-                                    <input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }} className="w-1/2 px-2 py-1 border border-gray-300 rounded" />
+
+                    {/* Filters */}
+                    <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-4 mb-6">
+                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Record Type</label>
+                                <select
+                                    value={typeFilter}
+                                    onChange={(e) => handleFilterChange(setTypeFilter, e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
+                                >
+                                    <option value="both">All (Leave, On-Duty & Time-Off)</option>
+                                    <option value="leave">Leave Only</option>
+                                    <option value="onduty">On-Duty Only</option>
+                                    <option value="timeoff">Time-Off Only</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Filter by User</label>
+                                <select
+                                    value={selectedUserId}
+                                    onChange={(e) => handleFilterChange(setSelectedUserId, e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
+                                >
+                                    <option value="">All Users</option>
+                                    {users.map(user => (
+                                        <option key={user.staffid} value={user.staffid}>
+                                            {user.firstname} {user.lastname}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+                                <div>
+                                    <select
+                                        value={datePreset}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setDatePreset(val);
+                                            setPage(1);
+                                            const toIso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                                            if (val === 'today') {
+                                                const d = getCurrentInAppTimezone().date;
+                                                setStartDate(d); setEndDate(d);
+                                            } else if (val === 'thismonth') {
+                                                const now = getCurrentInAppTimezone().full;
+                                                const y = now.getFullYear();
+                                                const m = now.getMonth() + 1;
+                                                const lastD = new Date(y, m, 0).getDate();
+                                                setStartDate(toIso(y, m, 1)); setEndDate(toIso(y, m, lastD));
+                                            } else if (val === 'lastmonth') {
+                                                const now = getCurrentInAppTimezone().full;
+                                                const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                                                const y = prevDate.getFullYear();
+                                                const m = prevDate.getMonth() + 1;
+                                                const lastD = new Date(y, m, 0).getDate();
+                                                setStartDate(toIso(y, m, 1)); setEndDate(toIso(y, m, lastD));
+                                            } else if (val === 'thisyear') {
+                                                const now = getCurrentInAppTimezone().full;
+                                                const y = now.getFullYear();
+                                                setStartDate(toIso(y, 1, 1)); setEndDate(toIso(y, 12, 31));
+                                            } else if (val === 'lastyear') {
+                                                const now = getCurrentInAppTimezone().full;
+                                                const y = now.getFullYear() - 1;
+                                                setStartDate(toIso(y, 1, 1)); setEndDate(toIso(y, 12, 31));
+                                            } else if (val === 'thisquarter' || val === 'lastquarter') {
+                                                const now = getCurrentInAppTimezone().full;
+                                                let qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+                                                let year = now.getFullYear();
+                                                if (val === 'lastquarter') {
+                                                    qStartMonth -= 3;
+                                                    if (qStartMonth < 0) { qStartMonth += 12; year -= 1; }
+                                                }
+                                                const startM = qStartMonth + 1;
+                                                const endM = qStartMonth + 3;
+                                                const lastD = new Date(year, endM, 0).getDate();
+                                                setStartDate(toIso(year, startM, 1)); setEndDate(toIso(year, endM, lastD));
+                                            } else if (val === 'custom') {
+                                                setStartDate(''); setEndDate('');
+                                            } else {
+                                                setStartDate(''); setEndDate('');
+                                            }
+                                        }}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
+                                    >
+                                        <option value="today">Today</option>
+                                        <option value="7days">Last 7 Days</option>
+                                        <option value="30days">Last 30 Days</option>
+                                        <option value="90days">Last 90 Days</option>
+                                        <option value="thismonth">This Month</option>
+                                        <option value="lastmonth">Last Month</option>
+                                        <option value="thisquarter">This Quarter</option>
+                                        <option value="lastquarter">Last Quarter</option>
+                                        <option value="thisyear">This Year</option>
+                                        <option value="lastyear">Last Year</option>
+                                        <option value="custom">Custom Range</option>
+                                    </select>
+
+                                    {datePreset === 'custom' && (
+                                        <div className="flex gap-2 mt-2">
+                                            <div className="w-1/2">
+                                                <DateFilterInput
+                                                    value={startDate}
+                                                    onChange={(val) => { setStartDate(val); setPage(1); }}
+                                                    className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                                                />
+                                            </div>
+                                            <div className="w-1/2">
+                                                <DateFilterInput
+                                                    value={endDate}
+                                                    onChange={(val) => { setEndDate(val); setPage(1); }}
+                                                    className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
+                                <select
+                                    value={statusFilter}
+                                    onChange={(e) => handleFilterChange(setStatusFilter, e.target.value)}
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
+                                >
+                                    <option value="all">All Status</option>
+                                    <option value="approved">Approved</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="rejected">Rejected</option>
+                                    <option value="completed">Completed</option>
+                                    <option value="active">Active</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button
+                                    onClick={downloadCSV}
+                                    disabled={reports.length === 0}
+                                    className="group relative overflow-hidden w-full px-6 py-2.5 bg-white text-[#1e1b4b] border-2 border-[#1e1b4b] rounded-xl font-black text-xs uppercase tracking-widest hover:text-white hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed shadow-sm hover:shadow-lg flex items-center justify-center gap-2 z-10"
+                                >
+                                    <div className="absolute inset-0 bg-[#1e1b4b] translate-y-[100%] group-hover:translate-y-0 transition-transform duration-300 ease-in-out -z-10" />
+                                    <div className="w-2 h-2 bg-[#0ea5e9] rounded-full animate-pulse" />
+                                    <FiDownload className="w-3.5 h-3.5" />
+                                    <span>Export</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Status</label>
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => handleFilterChange(setStatusFilter, e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-600"
-                        >
-                            <option value="all">All Status</option>
-                            <option value="approved">Approved</option>
-                            <option value="pending">Pending</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="completed">Completed</option>
-                            <option value="active">Active</option>
-                        </select>
+
+                    <div className="relative overflow-x-auto bg-white rounded-lg border border-gray-100 min-h-[400px]">
+                        {loading && (
+                            <ModernLoader size="container" message="Updating reports..." fullScreen={false} />
+                        )}
+                        {reports.length === 0 && !loading ? (
+                            <div className="p-6 text-center text-gray-500">No reports found</div>
+                        ) : (
+                            <table className="min-w-full divide-y divide-gray-200">
+                                <thead className="bg-[#1e1b4b] text-white">
+                                    <tr>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Details</th>
+                                        <th className="px-4 py-3 text-left">
+                                            <button
+                                                onClick={() => handleSort('date')}
+                                                className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                                            >
+                                                Created Date <TableSortIcon column="date" sortConfig={sortConfig} />
+                                            </button>
+                                        </th>
+                                        <th className="px-4 py-3 text-left">
+                                            <button
+                                                onClick={() => handleSort('staffName')}
+                                                className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                                            >
+                                                Staff <TableSortIcon column="staffName" sortConfig={sortConfig} />
+                                            </button>
+                                        </th>
+                                        <th className="px-4 py-3 text-left">
+                                            <button
+                                                onClick={() => handleSort('type')}
+                                                className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                                            >
+                                                Type <TableSortIcon column="type" sortConfig={sortConfig} />
+                                            </button>
+                                        </th>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Detail</th>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Start</th>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">End</th>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Duration</th>
+                                        <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Location</th>
+                                        <th className="px-4 py-3 text-left">
+                                            <button
+                                                onClick={() => handleSort('status')}
+                                                className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                                            >
+                                                Status <TableSortIcon column="status" sortConfig={sortConfig} />
+                                            </button>
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-200">
+                                    {sortedReports.map((report) => {
+                                        const isLeave = report.type === 'leave';
+                                        const isTimeOff = report.type === 'timeoff';
+                                        const isOnDuty = report.type === 'onduty';
+                                        const uniqueKey = `${isLeave ? 'lv' : isTimeOff ? 'to' : 'od'}_${report.id}`;
+                                        const staffName = `${report.tblstaff?.firstname || 'Unknown'} ${report.tblstaff?.lastname || ''}`.trim();
+                                        const isExpanded = !!expandedRows[uniqueKey];
+
+                                        // compute primary cells
+                                        const createdAtVal = report.createdAt || report.created_at || report.created_on || report.created || report.date_created || null;
+                                        const dateCell = createdAtVal ? formatDateOnly(createdAtVal) : 'N/A';
+                                        const staffId = report.tblstaff?.staffid || report.staff_id || 'N/A';
+                                        const detail = isLeave ? (report.leave_type || 'N/A') : isTimeOff ? 'Time-Off' : (report.client_name || 'N/A');
+                                        const startCell = isLeave ? formatDateOnly(report.start_date) : isTimeOff ? `${formatDateOnly(report.date)}, ${formatTimeOnly(report.start_time)}` : (report.check_in_time ? formatInTimezone(report.check_in_time) : 'N/A');
+                                        const endCell = isLeave ? formatDateOnly(report.end_date) : isTimeOff ? `${formatDateOnly(report.date)}, ${formatTimeOnly(report.end_time)}` : (report.check_out_time ? formatInTimezone(report.check_out_time) : 'N/A');
+                                        const durationCell = isLeave ? (report.start_date && report.end_date ? (() => {
+                                            const effectiveStart = (startDate && report.start_date < startDate) ? startDate : report.start_date;
+                                            const effectiveEnd = (endDate && report.end_date > endDate) ? endDate : report.end_date;
+                                            const days = calculateLeaveDays(effectiveStart, effectiveEnd) - (report.is_half_day === true || report.is_half_day === 1 ? 0.5 : 0);
+                                            return formatLeaveDuration(days, { lowercase: true });
+                                        })() : 'N/A') : isTimeOff ? calculateTimeOffDuration(report.start_time, report.end_time) : calculateDuration(report.check_in_time, report.check_out_time);
+                                        const locationCell = isLeave || isTimeOff ? 'N/A' : (report.end_location ? `${report.location || 'Remote'} to ${report.end_location}` : (report.location || report.client_name || 'N/A'));
+                                        const statusCell = (report.type === 'leave' || report.type === 'timeoff') ? (report.status || 'N/A') : (report.check_out_time ? 'Completed' : 'Active');
+
+                                        // Timestamps: backend may return camelCase or snake_case fields
+                                        const updatedAtVal = report.updatedAt || report.updated_at || report.decision_at || report.updated || report.date_updated || null;
+
+                                        return (
+                                            <React.Fragment key={uniqueKey}>
+                                                <tr className="hover:bg-gray-50 transition-colors group">
+                                                    <td className="px-2 py-2 text-sm">
+                                                        <button
+                                                            onClick={() => toggleRow(uniqueKey)}
+                                                            className="text-gray-400 hover:text-blue-600 transition-colors"
+                                                        >
+                                                            {isExpanded ? <FiMinusCircle size={16} /> : <FiPlusCircle size={16} />}
+                                                        </button>
+                                                    </td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{dateCell}</td>
+                                                    <td className="px-2 py-2 text-sm font-medium text-gray-900 whitespace-nowrap">{staffName}</td>
+                                                    <td className="px-2 py-2 text-sm">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-bold border ${isLeave ? 'bg-blue-50 text-blue-700 border-blue-200' : isTimeOff ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
+                                                            {isLeave ? 'Leave' : isTimeOff ? 'Time-Off' : 'On-Duty'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 max-w-[150px] truncate" title={detail}>{detail}</td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{startCell}</td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{endCell}</td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{durationCell}</td>
+                                                    <td className="px-2 py-2 text-sm text-gray-700 max-w-[150px] truncate" title={locationCell}>{locationCell}</td>
+                                                    <td className="px-2 py-2 text-sm">{getStatusBadge(report)}</td>
+                                                </tr>
+
+                                                {isExpanded && (
+                                                    <tr>
+                                                        <td colSpan={10} className="bg-blue-50 px-6 py-4 text-sm text-gray-700">
+                                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Full Name</p>
+                                                                    <p className="text-sm text-gray-900">{staffName}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Email</p>
+                                                                    <p className="text-sm text-gray-900">{report.tblstaff?.email || 'N/A'}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Type / Detail</p>
+                                                                    <p className="text-sm text-gray-900">{detail}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Location</p>
+                                                                    <p className="text-sm text-gray-900">{locationCell}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Reason / Purpose</p>
+                                                                    <p className="text-sm text-gray-900">{report.reason || report.purpose || 'N/A'}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Approver</p>
+                                                                    <p className="text-sm text-gray-900">{report.approver ? `${report.approver.firstname} ${report.approver.lastname} (${report.approver.email})` : 'N/A'}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Submitted</p>
+                                                                    <p className="text-sm text-gray-900">{createdAtVal ? formatInTimezone(createdAtVal) : 'N/A'}</p>
+                                                                </div>
+
+                                                                <div>
+                                                                    <p className="text-xs text-gray-500">Decision</p>
+                                                                    {report.status && (report.status === 'Approved' || report.status === 'Rejected') ? (
+                                                                        <p className="text-sm text-gray-900">{`${report.status === 'Approved' ? 'Approved At' : 'Rejected At'}: ${updatedAtVal ? formatInTimezone(updatedAtVal) : 'N/A'}`}</p>
+                                                                    ) : (
+                                                                        <p className="text-sm text-gray-900">{report.status || 'N/A'}</p>
+                                                                    )}
+
+                                                                    {report.rejection_reason && (
+                                                                        <>
+                                                                            <p className="text-xs text-red-500 mt-2">Rejection Reason</p>
+                                                                            <p className="text-sm text-red-700">{report.rejection_reason}</p>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </React.Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
                     </div>
-                    <div>
-                        <button
-                            onClick={downloadCSV}
-                            disabled={reports.length === 0}
-                            className="group relative overflow-hidden w-full px-6 py-2.5 bg-white text-[#1e1b4b] border-2 border-[#1e1b4b] rounded-xl font-black text-xs uppercase tracking-widest hover:text-white hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed shadow-sm hover:shadow-lg flex items-center justify-center gap-2 z-10"
-                        >
-                            <div className="absolute inset-0 bg-[#1e1b4b] translate-y-[100%] group-hover:translate-y-0 transition-transform duration-300 ease-in-out -z-10" />
-                            <div className="w-2 h-2 bg-[#0ea5e9] rounded-full animate-pulse" />
-                            📥 Export
-                        </button>
-                    </div>
-                </div>
-            </div>
 
-            <div className="relative overflow-x-auto bg-white rounded-lg border border-gray-100 min-h-[400px]">
-                {loading && (
-                    <ModernLoader size="container" message="Updating reports..." fullScreen={false} />
-                )}
-                {reports.length === 0 && !loading ? (
-                    <div className="p-6 text-center text-gray-500">No reports found</div>
-                ) : (
-                    <table className="min-w-full divide-y divide-gray-200">
-                        <thead className="bg-[#1e1b4b] text-white">
-                            <tr>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Details</th>
-                                <th className="px-4 py-3 text-left">
-                                    <button
-                                        onClick={() => handleSort('date')}
-                                        className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
+                    {/* Pagination Controls */}
+                    {reports.length > 0 && (
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-gray-200 bg-gray-50 mt-4 rounded-b-lg">
+                            <div className="text-sm text-gray-600 flex flex-wrap items-center gap-3">
+                                <span>Showing page {page} of {totalPages} ({totalItems} total records)</span>
+                                <div className="flex items-center gap-2 pl-3 border-l border-gray-300">
+                                    <label className="text-sm font-medium text-gray-700">Rows per page:</label>
+                                    <select
+                                        value={limit}
+                                        onChange={handleLimitChange}
+                                        className="px-2 py-1 bg-white border border-gray-300 rounded-md text-sm focus:outline-none focus:border-blue-500 cursor-pointer shadow-2xs"
                                     >
-                                        Created Date <TableSortIcon column="date" sortConfig={sortConfig} />
-                                    </button>
-                                </th>
-                                <th className="px-4 py-3 text-left">
-                                    <button
-                                        onClick={() => handleSort('staffName')}
-                                        className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
-                                    >
-                                        Staff <TableSortIcon column="staffName" sortConfig={sortConfig} />
-                                    </button>
-                                </th>
-                                <th className="px-4 py-3 text-left">
-                                    <button
-                                        onClick={() => handleSort('type')}
-                                        className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
-                                    >
-                                        Type <TableSortIcon column="type" sortConfig={sortConfig} />
-                                    </button>
-                                </th>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Detail</th>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Start</th>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">End</th>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Duration</th>
-                                <th className="px-4 py-3 text-left text-[10px] font-black text-white uppercase tracking-widest">Location</th>
-                                <th className="px-4 py-3 text-left">
-                                    <button
-                                        onClick={() => handleSort('status')}
-                                        className="flex items-center gap-2 text-[10px] font-black text-white uppercase tracking-widest hover:text-[#0ea5e9] transition-colors"
-                                    >
-                                        Status <TableSortIcon column="status" sortConfig={sortConfig} />
-                                    </button>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                            {sortedReports.map((report) => {
-                                const isLeave = report.type === 'leave';
-                                const isTimeOff = report.type === 'timeoff';
-                                const isOnDuty = report.type === 'onduty';
-                                const uniqueKey = `${isLeave ? 'lv' : isTimeOff ? 'to' : 'od'}_${report.id}`;
-                                const staffName = `${report.tblstaff?.firstname || 'Unknown'} ${report.tblstaff?.lastname || ''}`.trim();
-                                const isExpanded = !!expandedRows[uniqueKey];
+                                        <option value={5}>5</option>
+                                        <option value={10}>10</option>
+                                        <option value={25}>25</option>
+                                        <option value={50}>50</option>
+                                        <option value={100}>100</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div className="flex gap-2 items-center">
+                                {/* Previous Button */}
+                                <button
+                                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                                    disabled={page === 1}
+                                    className="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    Previous
+                                </button>
 
-                                // compute primary cells
-                                const createdAtVal = report.createdAt || report.created_at || report.created_on || report.created || report.date_created || null;
-                                const dateCell = createdAtVal ? formatDateOnly(createdAtVal) : 'N/A';
-                                const staffId = report.tblstaff?.staffid || report.staff_id || 'N/A';
-                                const detail = isLeave ? (report.leave_type || 'N/A') : isTimeOff ? 'Time-Off' : (report.client_name || 'N/A');
-                                const startCell = isLeave ? formatDateOnly(report.start_date) : isTimeOff ? `${formatDateOnly(report.date)}, ${formatTimeOnly(report.start_time)}` : (report.check_in_time ? formatInTimezone(report.check_in_time) : 'N/A');
-                                const endCell = isLeave ? formatDateOnly(report.end_date) : isTimeOff ? `${formatDateOnly(report.date)}, ${formatTimeOnly(report.end_time)}` : (report.check_out_time ? formatInTimezone(report.check_out_time) : 'N/A');
-                                const durationCell = isLeave ? (report.start_date && report.end_date ? (() => {
-                                    const effectiveStart = (startDate && report.start_date < startDate) ? startDate : report.start_date;
-                                    const effectiveEnd = (endDate && report.end_date > endDate) ? endDate : report.end_date;
-                                    const days = calculateLeaveDays(effectiveStart, effectiveEnd) - (report.is_half_day === true || report.is_half_day === 1 ? 0.5 : 0);
-                                    return formatLeaveDuration(days, { lowercase: true });
-                                })() : 'N/A') : isTimeOff ? calculateTimeOffDuration(report.start_time, report.end_time) : calculateDuration(report.check_in_time, report.check_out_time);
-                                const locationCell = isLeave || isTimeOff ? 'N/A' : (report.end_location ? `${report.location || 'Remote'} to ${report.end_location}` : (report.location || report.client_name || 'N/A'));
-                                const statusCell = (report.type === 'leave' || report.type === 'timeoff') ? (report.status || 'N/A') : (report.check_out_time ? 'Completed' : 'Active');
+                                {/* Page Numbers with Smart Ellipsis */}
+                                <div className="flex items-center gap-1">
+                                    {(() => {
+                                        const pageNumbers = [];
+                                        const showEllipsis = totalPages > 7;
 
-                                // Timestamps: backend may return camelCase or snake_case fields
-                                const updatedAtVal = report.updatedAt || report.updated_at || report.decision_at || report.updated || report.date_updated || null;
-
-                                return (
-                                    <React.Fragment key={uniqueKey}>
-                                        <tr className="hover:bg-gray-50 transition-colors group">
-                                            <td className="px-2 py-2 text-sm">
+                                        if (!showEllipsis) {
+                                            // Show all pages if <= 7
+                                            for (let i = 1; i <= totalPages; i++) {
+                                                pageNumbers.push(
+                                                    <button
+                                                        key={i}
+                                                        onClick={() => setPage(i)}
+                                                        className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === i
+                                                            ? 'bg-blue-600 text-white font-semibold'
+                                                            : 'border border-gray-300 hover:bg-gray-200'
+                                                            }`}
+                                                    >
+                                                        {i}
+                                                    </button>
+                                                );
+                                            }
+                                        } else {
+                                            // Always show first page
+                                            pageNumbers.push(
                                                 <button
-                                                    onClick={() => toggleRow(uniqueKey)}
-                                                    className="text-gray-400 hover:text-blue-600 transition-colors"
+                                                    key={1}
+                                                    onClick={() => setPage(1)}
+                                                    className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === 1
+                                                        ? 'bg-blue-600 text-white font-semibold'
+                                                        : 'border border-gray-300 hover:bg-gray-200'
+                                                        }`}
                                                 >
-                                                    {isExpanded ? <FiMinusCircle size={16} /> : <FiPlusCircle size={16} />}
+                                                    1
                                                 </button>
-                                            </td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{dateCell}</td>
-                                            <td className="px-2 py-2 text-sm font-medium text-gray-900 whitespace-nowrap">{staffName}</td>
-                                            <td className="px-2 py-2 text-sm">
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-bold border ${isLeave ? 'bg-blue-50 text-blue-700 border-blue-200' : isTimeOff ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
-                                                    {isLeave ? 'Leave' : isTimeOff ? 'Time-Off' : 'On-Duty'}
-                                                </span>
-                                            </td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 max-w-[150px] truncate" title={detail}>{detail}</td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{startCell}</td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{endCell}</td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 whitespace-nowrap">{durationCell}</td>
-                                            <td className="px-2 py-2 text-sm text-gray-700 max-w-[150px] truncate" title={locationCell}>{locationCell}</td>
-                                            <td className="px-2 py-2 text-sm">{getStatusBadge(report)}</td>
-                                        </tr>
+                                            );
 
-                                        {isExpanded && (
-                                            <tr>
-                                                <td colSpan={10} className="bg-blue-50 px-6 py-4 text-sm text-gray-700">
-                                                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Full Name</p>
-                                                            <p className="text-sm text-gray-900">{staffName}</p>
-                                                        </div>
+                                            // Left ellipsis
+                                            if (page > 3) {
+                                                pageNumbers.push(
+                                                    <span key="left-ellipsis" className="px-2 text-gray-500">
+                                                        ...
+                                                    </span>
+                                                );
+                                            }
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Email</p>
-                                                            <p className="text-sm text-gray-900">{report.tblstaff?.email || 'N/A'}</p>
-                                                        </div>
+                                            // Pages around current
+                                            const start = Math.max(2, page - 1);
+                                            const end = Math.min(totalPages - 1, page + 1);
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Type / Detail</p>
-                                                            <p className="text-sm text-gray-900">{detail}</p>
-                                                        </div>
+                                            for (let i = start; i <= end; i++) {
+                                                pageNumbers.push(
+                                                    <button
+                                                        key={i}
+                                                        onClick={() => setPage(i)}
+                                                        className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === i
+                                                            ? 'bg-blue-600 text-white font-semibold'
+                                                            : 'border border-gray-300 hover:bg-gray-200'
+                                                            }`}
+                                                    >
+                                                        {i}
+                                                    </button>
+                                                );
+                                            }
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Location</p>
-                                                            <p className="text-sm text-gray-900">{locationCell}</p>
-                                                        </div>
+                                            // Right ellipsis
+                                            if (page < totalPages - 2) {
+                                                pageNumbers.push(
+                                                    <span key="right-ellipsis" className="px-2 text-gray-500">
+                                                        ...
+                                                    </span>
+                                                );
+                                            }
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Reason / Purpose</p>
-                                                            <p className="text-sm text-gray-900">{report.reason || report.purpose || 'N/A'}</p>
-                                                        </div>
+                                            // Always show last page
+                                            pageNumbers.push(
+                                                <button
+                                                    key={totalPages}
+                                                    onClick={() => setPage(totalPages)}
+                                                    className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === totalPages
+                                                        ? 'bg-blue-600 text-white font-semibold'
+                                                        : 'border border-gray-300 hover:bg-gray-200'
+                                                        }`}
+                                                >
+                                                    {totalPages}
+                                                </button>
+                                            );
+                                        }
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Approver</p>
-                                                            <p className="text-sm text-gray-900">{report.approver ? `${report.approver.firstname} ${report.approver.lastname} (${report.approver.email})` : 'N/A'}</p>
-                                                        </div>
+                                        return pageNumbers;
+                                    })()}
+                                </div>
 
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Submitted</p>
-                                                            <p className="text-sm text-gray-900">{createdAtVal ? formatInTimezone(createdAtVal) : 'N/A'}</p>
-                                                        </div>
-
-                                                        <div>
-                                                            <p className="text-xs text-gray-500">Decision</p>
-                                                            {report.status && (report.status === 'Approved' || report.status === 'Rejected') ? (
-                                                                <p className="text-sm text-gray-900">{`${report.status === 'Approved' ? 'Approved At' : 'Rejected At'}: ${updatedAtVal ? formatInTimezone(updatedAtVal) : 'N/A'}`}</p>
-                                                            ) : (
-                                                                <p className="text-sm text-gray-900">{report.status || 'N/A'}</p>
-                                                            )}
-
-                                                            {report.rejection_reason && (
-                                                                <>
-                                                                    <p className="text-xs text-red-500 mt-2">Rejection Reason</p>
-                                                                    <p className="text-sm text-red-700">{report.rejection_reason}</p>
-                                                                </>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        )}
-                                    </React.Fragment>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-
-            {/* Pagination Controls */}
-            {reports.length > 0 && (
-                <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 bg-gray-50 mt-4 rounded-b-lg">
-                    <div className="text-sm text-gray-600">
-                        Showing page {page} of {totalPages} ({totalItems} total records)
-                    </div>
-                    <div className="flex gap-2 items-center">
-                        {/* Previous Button */}
-                        <button
-                            onClick={() => setPage(p => Math.max(1, p - 1))}
-                            disabled={page === 1}
-                            className="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                            Previous
-                        </button>
-
-                        {/* Page Numbers with Smart Ellipsis */}
-                        <div className="flex items-center gap-1">
-                            {(() => {
-                                const pageNumbers = [];
-                                const showEllipsis = totalPages > 7;
-
-                                if (!showEllipsis) {
-                                    // Show all pages if <= 7
-                                    for (let i = 1; i <= totalPages; i++) {
-                                        pageNumbers.push(
-                                            <button
-                                                key={i}
-                                                onClick={() => setPage(i)}
-                                                className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === i
-                                                    ? 'bg-blue-600 text-white font-semibold'
-                                                    : 'border border-gray-300 hover:bg-gray-200'
-                                                    }`}
-                                            >
-                                                {i}
-                                            </button>
-                                        );
-                                    }
-                                } else {
-                                    // Always show first page
-                                    pageNumbers.push(
-                                        <button
-                                            key={1}
-                                            onClick={() => setPage(1)}
-                                            className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === 1
-                                                ? 'bg-blue-600 text-white font-semibold'
-                                                : 'border border-gray-300 hover:bg-gray-200'
-                                                }`}
-                                        >
-                                            1
-                                        </button>
-                                    );
-
-                                    // Left ellipsis
-                                    if (page > 3) {
-                                        pageNumbers.push(
-                                            <span key="left-ellipsis" className="px-2 text-gray-500">
-                                                ...
-                                            </span>
-                                        );
-                                    }
-
-                                    // Pages around current
-                                    const start = Math.max(2, page - 1);
-                                    const end = Math.min(totalPages - 1, page + 1);
-
-                                    for (let i = start; i <= end; i++) {
-                                        pageNumbers.push(
-                                            <button
-                                                key={i}
-                                                onClick={() => setPage(i)}
-                                                className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === i
-                                                    ? 'bg-blue-600 text-white font-semibold'
-                                                    : 'border border-gray-300 hover:bg-gray-200'
-                                                    }`}
-                                            >
-                                                {i}
-                                            </button>
-                                        );
-                                    }
-
-                                    // Right ellipsis
-                                    if (page < totalPages - 2) {
-                                        pageNumbers.push(
-                                            <span key="right-ellipsis" className="px-2 text-gray-500">
-                                                ...
-                                            </span>
-                                        );
-                                    }
-
-                                    // Always show last page
-                                    pageNumbers.push(
-                                        <button
-                                            key={totalPages}
-                                            onClick={() => setPage(totalPages)}
-                                            className={`px-3 py-1 rounded-lg text-sm transition-colors ${page === totalPages
-                                                ? 'bg-blue-600 text-white font-semibold'
-                                                : 'border border-gray-300 hover:bg-gray-200'
-                                                }`}
-                                        >
-                                            {totalPages}
-                                        </button>
-                                    );
-                                }
-
-                                return pageNumbers;
-                            })()}
+                                {/* Next Button */}
+                                <button
+                                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                                    disabled={page === totalPages}
+                                    className="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                >
+                                    Next
+                                </button>
+                            </div>
                         </div>
-
-                        {/* Next Button */}
-                        <button
-                            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                            disabled={page === totalPages}
-                            className="px-3 py-1 border border-gray-300 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                            Next
-                        </button>
-                    </div>
-                </div>
-            )}
-            </>
+                    )}
+                </>
             )}
         </div>
     );

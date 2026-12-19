@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -17,25 +17,50 @@ import {
     LuChevronRight,
     LuClipboardPen,
     LuSettings,
-    LuCamera,
-    LuUserCog
+    LuUserCog,
+    LuQrCode,
+    LuCalendarPlus,
+    LuCalendarHeart,
+    LuCalendarCheck,
+    LuCompass,
+    LuBoxes
 } from "react-icons/lu";
 import API_BASE_URL from '../config/api.config';
 import BrandLogo from './BrandLogo';
 import packageJson from '../../package.json';
 import '../hide-scrollbar.css';
-import { hasAdminPermission, canApproveLeave, canApproveOnDuty, canManageLeaveTypes, canManageOnboarding, canViewReports, canManageRoles, canManageEmailSettings, canManageSystemSettings, canManageUsers as canManageUsersUtil, canAccessUsersPage, canManageActiveOnDuty, canManageSchedule, canViewActivities, canAccessAttendancePortal, canViewAttendanceReport, canManageServiceAccounts, isSelfServiceOnly } from '../utils/roleUtils';
+import {
+    canApproveLeave,
+    canApproveOnDuty,
+    canManageLeaveTypes,
+    canManageHolidays,
+    canManageOnboarding,
+    canManageManualAttendance,
+    canViewReports,
+    canManageRoles,
+    canManageEmailSettings,
+    canManageSystemSettings,
+    canManageModules,
+    canAccessUsersPage,
+    canManageActiveOnDuty,
+    canManageSchedule,
+    canViewActivities,
+    canAccessAttendancePortal,
+    canViewAttendanceReport,
+    canManageServiceAccounts,
+    isSelfServiceOnly
+} from '../utils/roleUtils';
+import { isAttendanceEnabled } from '../utils/attendanceConfig';
 
 const Sidebar = () => {
     const location = useLocation();
     const user = JSON.parse(localStorage.getItem('user') || '{}');
-    // Use permission-based checks instead of hardcoded role IDs
-    const isAdmin = hasAdminPermission(user.role);
+
+    // Permission-based checks
     const isSelfService = isSelfServiceOnly(user.role);
     const canApprove = canApproveLeave(user.role) || canApproveOnDuty(user.role);
-    const canManageUsersPermission = canManageUsersUtil(user.role); // Users page edit visibility
-    const canAccessUsersPermission = canAccessUsersPage(user.role); // Users page visibility (view or manage)
-    const canManageOnboardingPermission = canManageOnboarding(user.role); // Onboarding permission
+    const canAccessUsersPermission = canAccessUsersPage(user.role);
+    const canManageOnboardingPermission = canManageOnboarding(user.role);
     const canManageRolesPermission = canManageRoles(user.role);
     const canManageEmailPermission = canManageEmailSettings(user.role);
     const canManageSystemPermission = canManageSystemSettings(user.role);
@@ -46,69 +71,140 @@ const Sidebar = () => {
     const canAccessAttendance = canAccessAttendancePortal(user.role);
     const canViewAttendanceReportPermission = canViewAttendanceReport(user.role);
     const canManageServiceAccountsPermission = canManageServiceAccounts(user.role);
-    // Show Management section only if the user has at least one item in it
-    const hasAnyManagementPermission = canApprove || canManageActiveOnDutyPermission || canManageSchedulePermission || canAccessAttendance;
-    // Show Staff section if user has staff management permission or service accounts permission
-    const hasAnyStaffPermission = canAccessUsersPermission || canManageOnboardingPermission || canManageServiceAccountsPermission;
-    // Show Configurations section if user has any configuration permission
-    const hasAnyConfigPermission = canManageLeaveTypes(user.role) || canManageRolesPermission || canManageEmailPermission || canManageSystemPermission;
+    const canManageManualAttendancePermission = canManageManualAttendance(user.role);
+    const canManageModulesPermission = canManageModules(user.role);
+
+    const [attendanceEnabled, setAttendanceEnabled] = useState(() => isAttendanceEnabled());
+
+    useEffect(() => {
+        const handleSettingsLoaded = () => {
+            setAttendanceEnabled(isAttendanceEnabled());
+        };
+        window.addEventListener('settingsLoaded', handleSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', handleSettingsLoaded);
+    }, []);
+
+    // Group visibility checks
+    const hasPeopleMenu = canAccessUsersPermission || canManageOnboardingPermission;
+    const hasOperationsMenu = canManageSchedulePermission || canManageActiveOnDutyPermission;
+    const hasAttendanceMenu = attendanceEnabled && (canAccessAttendance || canViewAttendanceReportPermission || canManageManualAttendancePermission);
+    const hasReportsMenu = canViewReportsPermission || canViewActivitiesPermission;
+    const hasSettingsMenu = canManageLeaveTypes(user.role) || canManageHolidays(user.role) || canManageRolesPermission || canManageSystemPermission || canManageEmailPermission || canManageServiceAccountsPermission || true;
+
+    // Group child route arrays for active highlighting and auto-expansion
+    const peoplePaths = ['/users', '/onboard'];
+    const operationsPaths = ['/calendar', '/active-onduty'];
+    const attendancePaths = ['/attendance', '/attendance-report', '/manual-attendance'];
+    const reportsPaths = ['/reports', '/activities'];
+    const settingsPaths = ['/leave-types', '/holidays', '/roles', '/settings', '/email-settings', '/service-accounts', '/apk'];
+
     const [activeOnDutyCount, setActiveOnDutyCount] = useState(0);
     const [approvalsCount, setApprovalsCount] = useState(0);
+    const lastActiveOnDutyFetchRef = useRef(0);
+    const [, setRoleVersion] = useState(0);
+
+    // Sidebar collapsed state
     const [isCollapsed, setIsCollapsed] = useState(() => {
         const saved = localStorage.getItem('sidebarCollapsed');
         return saved ? JSON.parse(saved) : false;
     });
 
-    const [isSettingsOpen, setIsSettingsOpen] = useState(() => {
-        return location.pathname === '/email-settings' || location.pathname === '/settings';
+    // Submenus open state
+    const [openMenus, setOpenMenus] = useState(() => {
+        const p = location.pathname;
+        return {
+            people: peoplePaths.includes(p),
+            operations: operationsPaths.includes(p),
+            attendance: attendancePaths.includes(p),
+            reports: reportsPaths.includes(p),
+            settings: settingsPaths.includes(p)
+        };
     });
-    const [isSettingsFullyOpen, setIsSettingsFullyOpen] = useState(isSettingsOpen);
 
+    const toggleMenu = (menuKey) => {
+        setOpenMenus(prev => ({
+            ...prev,
+            [menuKey]: !prev[menuKey]
+        }));
+    };
+
+    // Auto-expand parent submenu when navigating to a child page
     useEffect(() => {
-        let timeout;
-        if (isSettingsOpen) {
-            timeout = setTimeout(() => setIsSettingsFullyOpen(true), 300);
-        } else {
-            setIsSettingsFullyOpen(false);
+        const p = location.pathname;
+        if (peoplePaths.includes(p)) {
+            setOpenMenus(prev => ({ ...prev, people: true }));
+        } else if (operationsPaths.includes(p)) {
+            setOpenMenus(prev => ({ ...prev, operations: true }));
+        } else if (attendancePaths.includes(p)) {
+            setOpenMenus(prev => ({ ...prev, attendance: true }));
+        } else if (reportsPaths.includes(p)) {
+            setOpenMenus(prev => ({ ...prev, reports: true }));
+        } else if (settingsPaths.includes(p)) {
+            setOpenMenus(prev => ({ ...prev, settings: true }));
         }
-        return () => clearTimeout(timeout);
-    }, [isSettingsOpen]);
+    }, [location.pathname]);
 
     useEffect(() => {
-        fetchActiveOnDutyCount();
-        fetchApprovalsCount();
-        // Refresh every 30 seconds
-        const interval = setInterval(() => {
-            fetchActiveOnDutyCount();
-            fetchApprovalsCount();
-        }, 30000);
-        return () => clearInterval(interval);
+        const handleRolesUpdated = () => {
+            setRoleVersion(v => v + 1);
+        };
+        window.addEventListener('rolesUpdated', handleRolesUpdated);
+        return () => window.removeEventListener('rolesUpdated', handleRolesUpdated);
     }, []);
 
     useEffect(() => {
         localStorage.setItem('sidebarCollapsed', JSON.stringify(isCollapsed));
     }, [isCollapsed]);
 
-    // Constructively open settings menu if user navigates to a sub-page
     useEffect(() => {
-        if (location.pathname === '/email-settings' || location.pathname === '/settings') {
-            setIsSettingsOpen(true);
-        }
-    }, [location.pathname]);
+        // Listen to approvals count broadcast from Header.jsx to avoid duplicate requests
+        const handleApprovalsCount = (e) => {
+            if (typeof e?.detail?.count === 'number') {
+                setApprovalsCount(e.detail.count);
+            }
+        };
+        window.addEventListener('approvalsCountUpdated', handleApprovalsCount);
+
+        fetchActiveOnDutyCount();
+
+        // Refresh active on-duty count every 60 seconds (only when tab is visible)
+        const interval = setInterval(() => {
+            if (!document.hidden) {
+                fetchActiveOnDutyCount();
+            }
+        }, 60000);
+
+        // Refresh when returning to tab after being away for more than 60 seconds
+        const handleVisibilityChange = () => {
+            if (!document.hidden && Date.now() - lastActiveOnDutyFetchRef.current >= 60000) {
+                fetchActiveOnDutyCount();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        const handleApprovalChange = () => {
+            fetchActiveOnDutyCount();
+        };
+        window.addEventListener('approvalStatusChanged', handleApprovalChange);
+
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('approvalsCountUpdated', handleApprovalsCount);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('approvalStatusChanged', handleApprovalChange);
+        };
+    }, []);
 
     const fetchActiveOnDutyCount = async () => {
+        if (document.hidden) return;
         try {
             const token = localStorage.getItem('token');
-            const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-            if (!token) return;
-
-            // Check if user has permission to manage active on-duty
-            if (!canManageActiveOnDuty(user.role)) {
+            if (!token || !canManageActiveOnDuty(user.role)) {
                 setActiveOnDutyCount(0);
                 return;
             }
 
+            lastActiveOnDutyFetchRef.current = Date.now();
             const response = await axios.get(
                 `${API_BASE_URL}/api/onduty/active-all`,
                 { headers: { 'x-access-token': token } }
@@ -121,37 +217,7 @@ const Sidebar = () => {
         }
     };
 
-    const fetchApprovalsCount = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-            if (!token) return;
-
-            // Check if user has permission to approve requests
-            const hasLeavePermission = canApproveLeave(user.role);
-            const hasOnDutyPermission = canApproveOnDuty(user.role);
-
-            if (!hasLeavePermission && !hasOnDutyPermission) {
-                setApprovalsCount(0);
-                return;
-            }
-
-            const response = await axios.get(
-                `${API_BASE_URL}/api/leave/requests?status=Pending&limit=1000`,
-                { headers: { 'x-access-token': token } }
-            );
-
-            const count = (response.data.items || []).length;
-            setApprovalsCount(count);
-        } catch (err) {
-            console.error('Error fetching approvals count:', err);
-        }
-    };
-
-    const isActive = (path) => {
-        return location.pathname === path;
-    };
+    const isActive = (path) => location.pathname === path;
 
     const [hoveredLink, setHoveredLink] = useState(null);
     const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
@@ -162,7 +228,7 @@ const Sidebar = () => {
             const rect = event.currentTarget.getBoundingClientRect();
             setTooltipPos({
                 top: rect.top + rect.height / 2,
-                left: rect.right + 10 // 10px gap from the element
+                left: rect.right + 10
             });
         }
     };
@@ -171,67 +237,194 @@ const Sidebar = () => {
         setHoveredLink(null);
     };
 
-    const NavLink = ({ to, icon, label, badge, indent = false }) => (
-        <div className="relative group">
+    // Standard NavLink (Top-level or Indented Submenu Item)
+    const NavLink = ({ to, icon, label, badge, indent = false }) => {
+        const active = isActive(to);
+        return (
+            <div className={`relative group ${active ? 'z-20' : 'z-0'}`}>
+                <Link
+                    to={to}
+                    onMouseEnter={(e) => handleMouseEnter(to, e)}
+                    onMouseLeave={handleMouseLeave}
+                    className={`
+                        flex items-center gap-3 px-4 py-2.5 transition-colors duration-200 relative
+                        ${isCollapsed ? 'justify-center mx-4 rounded-lg' : ''}
+                        ${!isCollapsed && active
+                            ? (indent
+                                ? 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-8 rounded-r-none soft-arc-active'
+                                : 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-4 rounded-r-none soft-arc-active')
+                            : ''
+                        }
+                        ${!isCollapsed && !active
+                            ? (indent
+                                ? 'text-slate-300 hover:bg-white/5 hover:text-white rounded-lg ml-8 mr-4'
+                                : 'text-slate-200 hover:bg-white/5 hover:text-white rounded-lg mx-4')
+                            : ''
+                        }
+                        ${indent && !isCollapsed ? 'text-sm py-2' : ''}
+                    `}
+                >
+                    <span className={`${indent && !isCollapsed ? 'text-lg text-slate-300' : 'text-xl'} flex-shrink-0`}>{icon}</span>
+                    {!isCollapsed && (
+                        <>
+                            <span className={`flex-1 tracking-wide ${indent ? 'text-sm font-medium' : 'text-base font-medium'}`}>{label}</span>
+                            {badge !== undefined && badge > 0 && (
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm flex-shrink-0 bg-rose-500 text-white">
+                                    {badge}
+                                </span>
+                            )}
+                        </>
+                    )}
+                    {isCollapsed && badge !== undefined && badge > 0 && (
+                        <span className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded-full text-[10px] font-bold bg-rose-500 text-white">
+                            {badge}
+                        </span>
+                    )}
+                </Link>
+
+                {/* Tooltip for standalone items in collapsed mode */}
+                {isCollapsed && hoveredLink === to && (
+                    <div
+                        className="fixed bg-gray-900 text-white px-3 py-2 rounded-lg whitespace-nowrap text-sm font-medium shadow-lg z-50 pointer-events-none"
+                        style={{
+                            top: `${tooltipPos.top}px`,
+                            left: `${tooltipPos.left}px`,
+                            transform: 'translateY(-50%)'
+                        }}
+                    >
+                        {label}
+                        <div className="absolute -left-1 top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900"></div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    // Accordion Parent Group for Expanded Sidebar
+    const NavParent = ({ icon, label, isOpen, onToggle, childPaths, badge, children }) => {
+        const isChildActive = childPaths.some(p => location.pathname === p);
+
+        return (
+            <div className={`relative mb-1 ${isChildActive ? 'z-20' : 'z-0'}`}>
+                <button
+                    type="button"
+                    onClick={onToggle}
+                    className={`
+                        w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 mx-4 relative
+                        ${isChildActive && !isOpen ? 'text-cyan-400 font-semibold bg-white/5' : 'text-slate-200 hover:bg-white/5 hover:text-white'}
+                    `}
+                    style={{ width: 'calc(100% - 2rem)' }}
+                >
+                    <span className={`text-xl flex-shrink-0 ${isChildActive && !isOpen ? 'text-cyan-400' : 'text-slate-300'}`}>{icon}</span>
+                    <span className="font-medium flex-1 tracking-wide text-base text-left">{label}</span>
+                    {badge !== undefined && badge > 0 && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm bg-rose-500 text-white mr-1.5 flex-shrink-0">
+                            {badge}
+                        </span>
+                    )}
+                    <span className={`transition-transform duration-200 text-slate-400 flex-shrink-0 ${isOpen ? 'rotate-90 text-white' : ''}`}>
+                        <LuChevronRight size={16} />
+                    </span>
+                </button>
+
+                {/* Submenu Accordion */}
+                <div
+                    className={`transition-all duration-300 ease-in-out ${
+                        isOpen ? 'max-h-[800px] opacity-100 mt-1 mb-2 space-y-0.5 overflow-visible' : 'max-h-0 opacity-0 overflow-hidden'
+                    }`}
+                >
+                    {children}
+                </div>
+            </div>
+        );
+    };
+
+    // Collapsed Flyout Group
+    const CollapsedGroup = ({ icon, label, badge, childPaths, children }) => {
+        const [isHovered, setIsHovered] = useState(false);
+        const [flyoutTop, setFlyoutTop] = useState(0);
+        const isChildActive = childPaths.some(p => location.pathname === p);
+        const containerRef = useRef(null);
+
+        const handleMouseEnter = () => {
+            if (containerRef.current) {
+                const rect = containerRef.current.getBoundingClientRect();
+                setFlyoutTop(rect.top);
+            }
+            setIsHovered(true);
+        };
+
+        const handleMouseLeave = () => {
+            setIsHovered(false);
+        };
+
+        return (
+            <div
+                ref={containerRef}
+                onMouseEnter={handleMouseEnter}
+                onMouseLeave={handleMouseLeave}
+                className="relative flex justify-center py-1"
+            >
+                <div
+                    className={`
+                        w-12 h-11 flex items-center justify-center rounded-xl transition-all duration-200 cursor-pointer relative
+                        ${isChildActive ? 'bg-cyan-500/20 text-cyan-400 font-bold border border-cyan-500/30' : 'text-slate-200 hover:bg-white/10 hover:text-white'}
+                    `}
+                >
+                    <span className="text-xl">{icon}</span>
+                    {badge !== undefined && badge > 0 && (
+                        <span className="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full text-[10px] font-bold bg-rose-500 text-white shadow-sm">
+                            {badge}
+                        </span>
+                    )}
+                </div>
+
+                {/* Floating Flyout Menu */}
+                {isHovered && (
+                    <div
+                        className="fixed left-[76px] z-50 bg-[#1e1b4b] border border-indigo-800/90 rounded-xl shadow-2xl py-2 min-w-[210px] animate-in fade-in zoom-in-95 duration-150"
+                        style={{ top: `${Math.max(10, Math.min(flyoutTop, window.innerHeight - 340))}px` }}
+                    >
+                        <div className="px-4 py-2 border-b border-white/10 mb-1 flex items-center justify-between">
+                            <span className="text-xs font-black text-cyan-400 uppercase tracking-wider">{label}</span>
+                            {badge !== undefined && badge > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">
+                                    {badge}
+                                </span>
+                            )}
+                        </div>
+                        <div className="py-0.5 space-y-0.5">
+                            {children}
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    // Sub-item for collapsed flyout menu
+    const FlyoutLink = ({ to, icon, label, badge }) => {
+        const active = isActive(to);
+        return (
             <Link
                 to={to}
-                onMouseEnter={(e) => handleMouseEnter(to, e)}
-                onMouseLeave={handleMouseLeave}
                 className={`
-                    flex items-center gap-3 px-4 py-2.5 transition-colors duration-200 relative
-                    ${isCollapsed ? 'justify-center' : ''}
-                    ${isActive(to)
-                        ? 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-4 rounded-r-none soft-arc-active'
-                        : 'text-slate-200 hover:bg-white/5 hover:text-white rounded-lg mx-4'
-                    }
-                    ${indent && !isCollapsed ? (isActive(to) ? 'ml-8' : 'ml-8') + ' text-sm' : ''}
+                    flex items-center gap-2.5 px-4 py-2 text-sm transition-colors
+                    ${active
+                        ? 'bg-blue-600/30 text-cyan-300 font-semibold border-l-2 border-cyan-400'
+                        : 'text-slate-200 hover:bg-white/10 hover:text-white font-medium'}
                 `}
             >
-                <span className={`${indent && !isCollapsed ? 'text-lg' : 'text-xl'} flex-shrink-0`}>{icon}</span>
-                {!isCollapsed && (
-                    <>
-                        <span className="font-medium flex-1 tracking-wide text-base">{label}</span>
-                        {badge !== undefined && badge > 0 && (
-                            <span className={`
-                                px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm flex-shrink-0
-                                ${isActive(to)
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-rose-500 text-white'
-                                }
-                            `}>
-                                {badge}
-                            </span>
-                        )}
-                    </>
-                )}
-                {isCollapsed && badge !== undefined && badge > 0 && (
-                    <span className={`
-                        absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded-full text-[10px] font-bold
-                        ${isActive(to)
-                            ? 'bg-white/20 text-white'
-                            : 'bg-rose-500 text-white'
-                        }
-                    `}>
+                <span className="text-base flex-shrink-0 text-slate-300">{icon}</span>
+                <span className="flex-1">{label}</span>
+                {badge !== undefined && badge > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white">
                         {badge}
                     </span>
                 )}
             </Link>
-
-            {/* Tooltip - positioned at hovered element */}
-            {isCollapsed && hoveredLink === to && (
-                <div className="fixed bg-gray-900 text-white px-3 py-2 rounded-lg whitespace-nowrap text-sm font-medium shadow-lg z-50 pointer-events-none"
-                    style={{
-                        top: `${tooltipPos.top}px`,
-                        left: `${tooltipPos.left}px`,
-                        transform: 'translateY(-50%)'
-                    }}
-                >
-                    {label}
-                    <div className="absolute -left-1 top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900"></div>
-                </div>
-            )}
-        </div>
-    );
+        );
+    };
 
     return (
         <div className={`
@@ -242,7 +435,7 @@ const Sidebar = () => {
             <div className="p-4 pb-6 flex items-center justify-between">
                 {!isCollapsed && (
                     <Link to={isSelfService ? "/my-requests" : "/"} className="hover:opacity-90 transition-opacity block flex-1">
-                        <BrandLogo />
+                        <BrandLogo textTheme="dark" />
                     </Link>
                 )}
                 <button
@@ -258,11 +451,15 @@ const Sidebar = () => {
                 </button>
             </div>
 
-            {/* Navigation */}
-            <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-visible hide-scrollbar py-2">
-                {!isCollapsed && !user.isServiceAccount && (
+            {/* Navigation Menus */}
+            <nav className="flex-1 space-y-1 overflow-y-auto overflow-x-visible hide-scrollbar pt-2 pb-8">
+
+                {/* 1. OVERVIEW / DASHBOARD */}
+                {!user.isServiceAccount && (
                     <div>
-                        <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2">Overview</p>
+                        {!isCollapsed && (
+                            <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2">Overview</p>
+                        )}
                         {isSelfService ? (
                             <NavLink to="/my-requests" icon={<LuClipboardPen />} label="My Requests" />
                         ) : (
@@ -270,173 +467,252 @@ const Sidebar = () => {
                         )}
                     </div>
                 )}
-                {isCollapsed && !user.isServiceAccount && (
-                    isSelfService ? (
-                        <NavLink to="/my-requests" icon={<LuClipboardPen />} label="My Requests" />
-                    ) : (
-                        <NavLink to="/" icon={<LuLayoutDashboard />} label="Dashboard" />
-                    )
-                )}
 
-                {!isCollapsed && hasAnyManagementPermission && (
+                {/* 2. APPROVALS */}
+                {canApprove && (
                     <div>
-                        <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-4">Management</p>
-                        {/* Approvals - Only for users who can approve leave or on-duty requests */}
-                        {canApprove && (
-                            <NavLink to="/approvals" icon={<LuClipboardCheck />} label="Approvals" badge={approvalsCount} />
-                        )}
-                        {/* Active On-Duty - For users with can_manage_active_onduty permission */}
-                        {canManageActiveOnDutyPermission && (
-                            <NavLink to="/active-onduty" icon={<LuCar />} label="Active On-Duty" badge={activeOnDutyCount} />
-                        )}
-                        {/* Calendar/Schedule - For users with can_manage_schedule permission */}
-                        {canManageSchedulePermission && (
-                            <NavLink to="/calendar" icon={<LuCalendarDays />} label="Schedule" />
-                        )}
-                        {canAccessAttendance && (
-                            <NavLink to="/attendance" icon={<LuCamera />} label="Face Attendance" />
-                        )}
-                    </div>
-                )}
-                {isCollapsed && hasAnyManagementPermission && (
-                    <div className="space-y-2">
-                        {canApprove && (
-                            <NavLink to="/approvals" icon={<LuClipboardCheck />} label="Approvals" badge={approvalsCount} />
-                        )}
-                        {canManageActiveOnDutyPermission && (
-                            <NavLink to="/active-onduty" icon={<LuCar />} label="Active On-Duty" badge={activeOnDutyCount} />
-                        )}
-                        {canManageSchedulePermission && (
-                            <NavLink to="/calendar" icon={<LuCalendarDays />} label="Schedule" />
-                        )}
-                        {canAccessAttendance && (
-                            <NavLink to="/attendance" icon={<LuCamera />} label="Face Attendance" />
-                        )}
+                        <NavLink to="/approvals" icon={<LuClipboardCheck />} label="Approvals" badge={approvalsCount} />
                     </div>
                 )}
 
-                {/* Staff Directory - Show if user has staff management permissions */}
-                {!isCollapsed && hasAnyStaffPermission && (
-                    <div>
-                        <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-4">People</p>
-                        {/* Users - Admin & those who can manage or view users */}
-                        {canAccessUsersPermission && (
-                            <NavLink to="/users" icon={<LuUsers />} label="Staff Members" />
-                        )}
-                        {canManageServiceAccountsPermission && (
-                            <NavLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" />
-                        )}
-                        {canManageOnboardingPermission && (
-                            <NavLink to="/onboard" icon={<LuClipboardPen />} label="Employee Onboarding" />
-                        )}
-                    </div>
+                {/* CATEGORY DIVIDER FOR CORE MODULES */}
+                {!isCollapsed && (hasPeopleMenu || hasOperationsMenu || hasAttendanceMenu || hasReportsMenu || hasSettingsMenu) && (
+                    <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-5">Modules</p>
                 )}
 
-                {/* Configurations - Show if user has any configuration permission */}
-                {!isCollapsed && hasAnyConfigPermission && (
-                    <div>
-                        <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-4">Configurations</p>
-                        {/* Leave Types */}
-                        {canManageLeaveTypes(user.role) && (
-                            <NavLink to="/leave-types" icon={<LuLayers />} label="Leave Types" />
-                        )}
-                        {/* Roles */}
-                        {canManageRolesPermission && (
-                            <NavLink to="/roles" icon={<LuShield />} label="Roles" />
+                {/* ========================================================= */}
+                {/* EXPANDED VIEW: Core Accordion Menus & Administration */}
+                {/* ========================================================= */}
+                {!isCollapsed && (
+                    <>
+                        {/* 3. PEOPLE MENU */}
+                        {hasPeopleMenu && (
+                            <NavParent
+                                id="people"
+                                icon={<LuUsers />}
+                                label="People"
+                                isOpen={openMenus.people}
+                                onToggle={() => toggleMenu('people')}
+                                childPaths={peoplePaths}
+                            >
+                                {canAccessUsersPermission && (
+                                    <NavLink to="/users" icon={<LuUsers />} label="Employee Directory" indent={true} />
+                                )}
+                                {canManageOnboardingPermission && (
+                                    <NavLink to="/onboard" icon={<LuClipboardPen />} label="Onboarding" indent={true} />
+                                )}
+                            </NavParent>
                         )}
 
-                        {/* Nested Settings Menu */}
-                        {(canManageEmailPermission || canManageSystemPermission) && (
-                            <div>
-                                <button
-                                    onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                                    className={`
-                                        w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 mx-4 relative mb-1
-                                        text-slate-200 hover:bg-white/5 hover:text-white
-                                    `}
-                                >
-                                    <span className="text-xl flex-shrink-0"><LuSettings /></span>
-                                    <span className="font-medium flex-1 tracking-wide text-base text-left">Settings</span>
-                                    <span className={`transition-transform duration-300 ${isSettingsOpen ? 'rotate-90' : ''}`}>
-                                        <LuChevronRight />
-                                    </span>
-                                </button>
+                        {/* 4. OPERATIONS MENU (Shift Roster & Live On-Duty) */}
+                        {hasOperationsMenu && (
+                            <NavParent
+                                id="operations"
+                                icon={<LuCompass />}
+                                label="Operations"
+                                isOpen={openMenus.operations}
+                                onToggle={() => toggleMenu('operations')}
+                                childPaths={operationsPaths}
+                                badge={!openMenus.operations ? activeOnDutyCount : undefined}
+                            >
+                                {canManageSchedulePermission && (
+                                    <NavLink to="/calendar" icon={<LuCalendarDays />} label="Shift Roster" indent={true} />
+                                )}
+                                {canManageActiveOnDutyPermission && (
+                                    <NavLink to="/active-onduty" icon={<LuCar />} label="Live On-Duty" badge={activeOnDutyCount} indent={true} />
+                                )}
+                            </NavParent>
+                        )}
 
-                                <div className={`transition-all duration-300 ${isSettingsFullyOpen ? 'overflow-visible' : 'overflow-hidden'} ${isSettingsOpen ? 'max-h-40 opacity-100' : 'max-h-0 opacity-0'}`}>
-                                    {/* Email Settings */}
-                                    {canManageEmailPermission && (
-                                        <NavLink to="/email-settings" icon={<LuMail />} label="Email Settings" indent={true} />
-                                    )}
-                                    {/* System Settings */}
-                                    {canManageSystemPermission && (
-                                        <NavLink to="/settings" icon={<LuSettings />} label="System Settings" indent={true} />
-                                    )}
-                                </div>
+                        {/* 5. ATTENDANCE MENU (Only visible when Attendance Module is enabled) */}
+                        {hasAttendanceMenu && (
+                            <NavParent
+                                id="attendance"
+                                icon={<LuCalendarCheck />}
+                                label="Attendance"
+                                isOpen={openMenus.attendance}
+                                onToggle={() => toggleMenu('attendance')}
+                                childPaths={attendancePaths}
+                            >
+                                {canAccessAttendance && (
+                                    <NavLink to="/attendance" icon={<LuQrCode />} label="Kiosk Terminal" indent={true} />
+                                )}
+                                {canViewAttendanceReportPermission && (
+                                    <NavLink to="/attendance-report" icon={<LuCalendarDays />} label="Timesheet Review" indent={true} />
+                                )}
+                                {canManageManualAttendancePermission && (
+                                    <NavLink to="/manual-attendance" icon={<LuCalendarPlus />} label="Manual Attendance Entry" indent={true} />
+                                )}
+                            </NavParent>
+                        )}
+
+                        {/* 6. REPORTS MENU */}
+                        {hasReportsMenu && (
+                            <NavParent
+                                id="reports"
+                                icon={<LuFileText />}
+                                label="Reports & Analytics"
+                                isOpen={openMenus.reports}
+                                onToggle={() => toggleMenu('reports')}
+                                childPaths={reportsPaths}
+                            >
+                                {canViewReportsPermission && (
+                                    <NavLink to="/reports" icon={<LuFileText />} label="Summary Reports" indent={true} />
+                                )}
+                                {canViewActivitiesPermission && (
+                                    <NavLink to="/activities" icon={<LuActivity />} label="Audit Trail" indent={true} />
+                                )}
+                            </NavParent>
+                        )}
+
+                        {/* 7. SETTINGS MENU */}
+                        {hasSettingsMenu && (
+                            <NavParent
+                                id="settings"
+                                icon={<LuSettings />}
+                                label="Settings"
+                                isOpen={openMenus.settings}
+                                onToggle={() => toggleMenu('settings')}
+                                childPaths={settingsPaths}
+                            >
+                                {canManageLeaveTypes(user.role) && (
+                                    <NavLink to="/leave-types" icon={<LuLayers />} label="Leave Types" indent={true} />
+                                )}
+                                {canManageHolidays(user.role) && (
+                                    <NavLink to="/holidays" icon={<LuCalendarHeart />} label="Holidays" indent={true} />
+                                )}
+                                {canManageRolesPermission && (
+                                    <NavLink to="/roles" icon={<LuShield />} label="Roles & Permissions" indent={true} />
+                                )}
+                                {canManageSystemPermission && (
+                                    <NavLink to="/settings" icon={<LuSettings />} label="General Settings" indent={true} />
+                                )}
+                                {canManageEmailPermission && (
+                                    <NavLink to="/email-settings" icon={<LuMail />} label="Email Settings" indent={true} />
+                                )}
+                                {canManageServiceAccountsPermission && (
+                                    <NavLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" indent={true} />
+                                )}
+                                <NavLink to="/apk" icon={<LuSmartphone />} label="App Distribution" indent={true} />
+                            </NavParent>
+                        )}
+
+                        {/* 8. ADMINISTRATION / TOP-LEVEL ITEMS */}
+                        {canManageModulesPermission && (
+                            <div className="pt-2">
+                                <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-3">Administration</p>
+                                <NavLink to="/module-config" icon={<LuBoxes />} label="Module Configuration" />
                             </div>
                         )}
-                    </div>
+                    </>
                 )}
 
-                {/* Collapsed Mode - Staff Members & Configurations */}
-                {isCollapsed && (hasAnyStaffPermission || hasAnyConfigPermission) && (
-                    <div className="space-y-2">
-                        {canAccessUsersPermission && (
-                            <NavLink to="/users" icon={<LuUsers />} label="Staff Members" />
-                        )}
-                        {canManageServiceAccountsPermission && (
-                            <NavLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" />
-                        )}
-                        {canManageOnboardingPermission && (
-                            <NavLink to="/onboard" icon={<LuClipboardPen />} label="Employee Onboarding" />
-                        )}
-                        {canManageLeaveTypes(user.role) && (
-                            <NavLink to="/leave-types" icon={<LuLayers />} label="Leave Types" />
-                        )}
-                        {canManageRolesPermission && (
-                            <NavLink to="/roles" icon={<LuShield />} label="Roles" />
-                        )}
-                        {/* When collapsed, we show items individually for better UX */}
-                        {canManageEmailPermission && (
-                            <NavLink to="/email-settings" icon={<LuMail />} label="Email Settings" />
-                        )}
-                        {canManageSystemPermission && (
-                            <NavLink to="/settings" icon={<LuSettings />} label="System Settings" />
-                        )}
-                    </div>
-                )}
-
-                {!isCollapsed && (canViewReportsPermission || canViewActivitiesPermission || canViewAttendanceReportPermission) && (
-                    <div>
-                        <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest px-6 mb-2 mt-4">Analysis</p>
-                        {canViewReportsPermission && (
-                            <NavLink to="/reports" icon={<LuFileText />} label="Reports" />
-                        )}
-                        {canViewAttendanceReportPermission && (
-                            <NavLink to="/attendance-report" icon={<LuCalendarDays />} label="Attendance Review" />
-                        )}
-                        {/* Activities - Based on can_view_activities permission */}
-                        {canViewActivitiesPermission && (
-                            <NavLink to="/activities" icon={<LuActivity />} label="Activity Log" />
+                {/* ========================================================= */}
+                {/* COLLAPSED VIEW: Core Flyout Menus & Admin Links */}
+                {/* ========================================================= */}
+                {isCollapsed && (
+                    <div className="space-y-1 pt-1">
+                        {/* 3. PEOPLE (Collapsed Flyout) */}
+                        {hasPeopleMenu && (
+                            <CollapsedGroup
+                                icon={<LuUsers />}
+                                label="People"
+                                childPaths={peoplePaths}
+                            >
+                                {canAccessUsersPermission && (
+                                    <FlyoutLink to="/users" icon={<LuUsers />} label="Employee Directory" />
+                                )}
+                                {canManageOnboardingPermission && (
+                                    <FlyoutLink to="/onboard" icon={<LuClipboardPen />} label="Onboarding" />
+                                )}
+                            </CollapsedGroup>
                         )}
 
-                        <div className="mt-6 mb-3 border-t border-white/5 pt-6">
-                            <p className="text-[10px] font-black text-cyan-400 uppercase tracking-widest mb-4 px-6">Downloads</p>
-                            <NavLink to="/apk" icon={<LuSmartphone />} label="Mobile App" />
-                        </div>
-                    </div>
-                )}
-                {isCollapsed && (canViewReportsPermission || canViewActivitiesPermission || canViewAttendanceReportPermission) && (
-                    <div className="space-y-2">
-                        {canViewReportsPermission && (
-                            <NavLink to="/reports" icon={<LuFileText />} label="Reports" />
+                        {/* 4. OPERATIONS (Collapsed Flyout) */}
+                        {hasOperationsMenu && (
+                            <CollapsedGroup
+                                icon={<LuCompass />}
+                                label="Operations"
+                                childPaths={operationsPaths}
+                                badge={activeOnDutyCount}
+                            >
+                                {canManageSchedulePermission && (
+                                    <FlyoutLink to="/calendar" icon={<LuCalendarDays />} label="Shift Roster" />
+                                )}
+                                {canManageActiveOnDutyPermission && (
+                                    <FlyoutLink to="/active-onduty" icon={<LuCar />} label="Live On-Duty" badge={activeOnDutyCount} />
+                                )}
+                            </CollapsedGroup>
                         )}
-                        {canViewAttendanceReportPermission && (
-                            <NavLink to="/attendance-report" icon={<LuCalendarDays />} label="Attendance Review" />
+
+                        {/* 5. ATTENDANCE (Collapsed Flyout) */}
+                        {hasAttendanceMenu && (
+                            <CollapsedGroup
+                                icon={<LuCalendarCheck />}
+                                label="Attendance"
+                                childPaths={attendancePaths}
+                            >
+                                {attendanceEnabled && canAccessAttendance && (
+                                    <FlyoutLink to="/attendance" icon={<LuQrCode />} label="Kiosk Terminal" />
+                                )}
+                                {attendanceEnabled && canViewAttendanceReportPermission && (
+                                    <FlyoutLink to="/attendance-report" icon={<LuCalendarDays />} label="Timesheet Review" />
+                                )}
+                                {attendanceEnabled && canManageManualAttendancePermission && (
+                                    <FlyoutLink to="/manual-attendance" icon={<LuCalendarPlus />} label="Manual Attendance Entry" />
+                                )}
+                            </CollapsedGroup>
                         )}
-                        {canViewActivitiesPermission && (
-                            <NavLink to="/activities" icon={<LuActivity />} label="Activity Log" />
+
+                        {/* 6. REPORTS (Collapsed Flyout) */}
+                        {hasReportsMenu && (
+                            <CollapsedGroup
+                                icon={<LuFileText />}
+                                label="Reports & Analytics"
+                                childPaths={reportsPaths}
+                            >
+                                {canViewReportsPermission && (
+                                    <FlyoutLink to="/reports" icon={<LuFileText />} label="Summary Reports" />
+                                )}
+                                {canViewActivitiesPermission && (
+                                    <FlyoutLink to="/activities" icon={<LuActivity />} label="Audit Trail" />
+                                )}
+                            </CollapsedGroup>
                         )}
-                        <NavLink to="/apk" icon={<LuSmartphone />} label="Mobile App" />
+
+                        {/* 7. SETTINGS (Collapsed Flyout) */}
+                        {hasSettingsMenu && (
+                            <CollapsedGroup
+                                icon={<LuSettings />}
+                                label="Settings"
+                                childPaths={settingsPaths}
+                            >
+                                {canManageLeaveTypes(user.role) && (
+                                    <FlyoutLink to="/leave-types" icon={<LuLayers />} label="Leave Types" />
+                                )}
+                                {canManageHolidays(user.role) && (
+                                    <FlyoutLink to="/holidays" icon={<LuCalendarHeart />} label="Holidays" />
+                                )}
+                                {canManageRolesPermission && (
+                                    <FlyoutLink to="/roles" icon={<LuShield />} label="Roles & Permissions" />
+                                )}
+                                {canManageSystemPermission && (
+                                    <FlyoutLink to="/settings" icon={<LuSettings />} label="General Settings" />
+                                )}
+                                {canManageEmailPermission && (
+                                    <FlyoutLink to="/email-settings" icon={<LuMail />} label="Email Settings" />
+                                )}
+                                {canManageServiceAccountsPermission && (
+                                    <FlyoutLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" />
+                                )}
+                                <FlyoutLink to="/apk" icon={<LuSmartphone />} label="App Distribution" />
+                            </CollapsedGroup>
+                        )}
+
+                        {/* 8. ADMINISTRATION (Collapsed Standalone Links) */}
+                        {canManageModulesPermission && (
+                            <NavLink to="/module-config" icon={<LuBoxes />} label="Module Configuration" />
+                        )}
                     </div>
                 )}
 

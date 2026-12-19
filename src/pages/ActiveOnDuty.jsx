@@ -7,7 +7,7 @@ import OnDutyLocationMap from '../components/OnDutyLocationMap';
 import { hasAdminPermission, fetchRoles, canManageActiveOnDuty } from '../utils/roleUtils';
 import { formatInTimezone, parseAppTimezone, getCurrentInAppTimezone } from '../utils/timezone.util';
 import TableSortIcon from '../components/TableSortIcon';
-import { FiRefreshCw } from 'react-icons/fi';
+import { FiRefreshCw, FiClock } from 'react-icons/fi';
 
 const ActiveOnDuty = () => {
     const navigate = useNavigate();
@@ -44,11 +44,19 @@ const ActiveOnDuty = () => {
         checkPermission();
     }, [user.role, navigate]);
 
+    const [, setSettingsVersion] = useState(0);
+
     useEffect(() => {
         if (hasPermission) {
             fetchActiveOnDuty();
         }
     }, [hasPermission]);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     const fetchActiveOnDuty = async (isManualRefresh = false) => {
         try {
@@ -159,30 +167,20 @@ const ActiveOnDuty = () => {
 
     return (
         <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900">Active On-Duty</h1>
-                    <p className="text-gray-600 mt-1">
-                        {isAdmin
-                            ? 'View all active on-duty records'
-                            : 'View active on-duty records for your team'}
-                    </p>
-                </div>
-                <div className="flex items-center gap-4">
-                    <button
-                        onClick={() => fetchActiveOnDuty(true)}
-                        disabled={refreshing || loading}
-                        className="flex items-center gap-2 px-4 py-2 bg-[#2E5090] text-white rounded-lg hover:bg-blue-800 transition-all shadow-md disabled:opacity-50"
-                        title="Refresh Data"
-                    >
-                        <FiRefreshCw className={`${refreshing ? 'animate-spin' : ''}`} />
-                        <span className="font-semibold text-sm">Refresh</span>
-                    </button>
-                    <div className="text-right">
-                        <div className="text-4xl font-bold text-blue-600">{sortedRecords.length}</div>
-                        <p className="text-gray-600 text-sm">Currently Active</p>
-                    </div>
+            {/* Action Bar */}
+            <div className="flex justify-end items-center gap-4">
+                <button
+                    onClick={() => fetchActiveOnDuty(true)}
+                    disabled={refreshing || loading}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#2E5090] text-white rounded-lg hover:bg-blue-800 transition-all shadow-md disabled:opacity-50"
+                    title="Refresh Data"
+                >
+                    <FiRefreshCw className={`${refreshing ? 'animate-spin' : ''}`} />
+                    <span className="font-semibold text-sm">Refresh</span>
+                </button>
+                <div className="text-right">
+                    <div className="text-4xl font-bold text-blue-600">{sortedRecords.length}</div>
+                    <p className="text-gray-600 text-sm">Currently Active</p>
                 </div>
             </div>
 
@@ -211,7 +209,7 @@ const ActiveOnDuty = () => {
                 )/* Localization: Overlay instead of full-page blur */}
                 {sortedRecords.length === 0 ? (
                     <div className="p-8 text-center text-gray-500">
-                        <div className="text-4xl mb-2">😴</div>
+                        <FiClock className="w-10 h-10 text-gray-300 mx-auto mb-2" />
                         <p className="text-lg">No active on-duty records</p>
                         <p className="text-sm text-gray-400 mt-1">
                             {searchTerm ? 'Try adjusting your search filters' : 'All employees are currently offline'}

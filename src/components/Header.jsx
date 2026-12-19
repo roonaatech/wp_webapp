@@ -7,6 +7,162 @@ import BrandLogo from './BrandLogo';
 import { getRoleDisplayName, canApproveLeave, canApproveOnDuty, canManageUsers, canViewBirthdays, canViewAnniversaries } from '../utils/roleUtils';
 import { formatDateOnly } from '../utils/timezone.util';
 import ChangePasswordModal from './ChangePasswordModal';
+import { usePageHeader } from '../context/PageHeaderContext';
+import { LuSparkles, LuTriangleAlert, LuGift, LuAward, LuCalendar, LuZap, LuClipboardList, LuKeyRound, LuLogOut } from 'react-icons/lu';
+
+const getPageHeaderInfo = (pathname, user) => {
+    const isAdmin = user?.role === 1 || user?.role_name === 'Admin' || user?.is_admin;
+    const canManageUserPerm = canManageUsers(user?.role);
+    const path = (pathname || '').toLowerCase().replace(/\/$/, '') || '/';
+
+    if (path === '' || path === '/') {
+        return {
+            title: 'Dashboard Overview',
+            subtitle: 'Real-time attendance and leave insights'
+        };
+    }
+    if (path.startsWith('/calendar')) {
+        return {
+            title: 'Calendar',
+            subtitle: isAdmin
+                ? 'View all staff leave and on-duty schedules'
+                : "View your reportees' leave and on-duty schedules"
+        };
+    }
+    if (path.startsWith('/approvals')) {
+        return {
+            title: 'Approvals & Requests',
+            subtitle: 'Manage leave and on-duty requests'
+        };
+    }
+    if (path.startsWith('/users')) {
+        return {
+            title: 'User Management',
+            subtitle: !canManageUserPerm
+                ? 'View users and their information (read-only)'
+                : isAdmin
+                    ? 'Manage all system users and their permissions'
+                    : 'Manage your team members and their leave balances'
+        };
+    }
+    if (path.startsWith('/manual-attendance')) {
+        return {
+            title: 'Manual Attendance',
+            subtitle: 'Add and regularize missed employee attendance or work from home logs'
+        };
+    }
+    if (path.startsWith('/attendance-report')) {
+        return {
+            title: 'Attendance Review',
+            subtitle: 'Review check-in and check-out records and calculated working hours'
+        };
+    }
+    if (path.startsWith('/attendance')) {
+        return {
+            title: 'Smart Attendance Terminal',
+            subtitle: 'QR badge and kiosk check-in terminal'
+        };
+    }
+    if (path.startsWith('/reports')) {
+        return {
+            title: 'Reports & Analytics',
+            subtitle: 'View and export leave, on-duty and time-off records'
+        };
+    }
+    if (path.startsWith('/leave-types')) {
+        return {
+            title: 'Leave Types',
+            subtitle: 'Manage leave types for your organization'
+        };
+    }
+    if (path.startsWith('/roles')) {
+        return {
+            title: 'Role Management',
+            subtitle: 'Manage system roles and their permissions'
+        };
+    }
+    if (path.startsWith('/active-onduty')) {
+        return {
+            title: 'Active On-Duty',
+            subtitle: isAdmin
+                ? 'View all active on-duty records'
+                : 'View active on-duty records for your team'
+        };
+    }
+    if (path.startsWith('/activities')) {
+        return {
+            title: 'Activity Logs',
+            subtitle: 'Track all admin, manager, and employee operations'
+        };
+    }
+    if (path.startsWith('/service-accounts')) {
+        return {
+            title: 'Service Accounts',
+            subtitle: 'Manage system-level service credentials with custom role assignments'
+        };
+    }
+    if (path.startsWith('/email-settings')) {
+        return {
+            title: 'Email Settings',
+            subtitle: 'Configure SMTP credentials and system notification templates'
+        };
+    }
+    if (path.startsWith('/settings')) {
+        return {
+            title: 'System Settings',
+            subtitle: 'Configure global application parameters and timeouts'
+        };
+    }
+    if (path.startsWith('/onboard')) {
+        const isEdit = path.split('/').filter(Boolean).length > 1;
+        return {
+            title: isEdit ? 'Edit Employee Profile' : 'Onboard New Employee',
+            subtitle: isEdit
+                ? 'Modify employee joining form details and profile settings'
+                : 'Fill in joining form records and initialize active system profiles directly'
+        };
+    }
+    if (path.startsWith('/staff-profile')) {
+        return {
+            title: 'Employee Profile',
+            subtitle: 'Comprehensive view of employee credentials, history, and status'
+        };
+    }
+    if (path.startsWith('/arch')) {
+        return {
+            title: 'System Architecture & Documentation',
+            subtitle: 'Technical overview, design patterns, and API reference'
+        };
+    }
+    if (path.startsWith('/apk')) {
+        return {
+            title: 'Mobile App Distribution',
+            subtitle: 'Download the latest version of the WorkPulse mobile app'
+        };
+    }
+    if (path.startsWith('/my-requests')) {
+        return {
+            title: 'My Requests',
+            subtitle: 'View and submit personal leave, time-off, and on-duty requests'
+        };
+    }
+    if (path.startsWith('/my-badge') || path.startsWith('/badge')) {
+        return {
+            title: 'Smart Attendance Badge',
+            subtitle: 'Personal digital ID badge and quick check-in'
+        };
+    }
+
+    const segment = path.split('/')[1] || '';
+    const formatted = segment
+        .split('-')
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    return {
+        title: formatted || 'WorkPulse',
+        subtitle: ''
+    };
+};
 
 const Header = () => {
     const [showMenu, setShowMenu] = useState(false);
@@ -26,9 +182,27 @@ const Header = () => {
     });
     const menuRef = useRef(null);
     const notificationsRef = useRef(null);
+    const staticDataRef = useRef({
+        incompleteProfiles: [],
+        birthdays: [],
+        pendingWishCount: 0,
+        anniversaries: [],
+        pendingAnniversaryWishCount: 0
+    });
+    const lastFetchRef = useRef(0);
     const navigate = useNavigate();
     const location = useLocation();
     const user = JSON.parse(localStorage.getItem('user') || '{"email":"Admin User"}');
+    const { customHeader } = usePageHeader();
+    const routeHeader = getPageHeaderInfo(location.pathname, user);
+    const headerInfo = customHeader || routeHeader;
+    const [, setSettingsVersion] = useState(0);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
+    }, []);
 
     // Close dropdowns when clicking outside
     useEffect(() => {
@@ -50,71 +224,25 @@ const Header = () => {
         };
     }, [showMenu, showNotifications]);
 
-    useEffect(() => {
-        fetchPendingCount();
-        // Refresh pending count every 30 seconds
-        const interval = setInterval(fetchPendingCount, 30000);
+    // Recalculate total badge count from approvals + static alerts
+    const syncTotalBadgeCount = (pendingLeavesCount = 0, pendingOnDutyCount = 0) => {
+        const staticData = staticDataRef.current;
+        const incompleteCount = staticData.incompleteProfiles.length > 0 ? 1 : 0;
+        const birthdayCount = staticData.birthdays.length > 0 ? 1 : 0;
+        const anniversaryCount = staticData.anniversaries.length > 0 ? 1 : 0;
+        const approvalCount = pendingLeavesCount + pendingOnDutyCount;
+        setPendingCount(approvalCount + incompleteCount + birthdayCount + anniversaryCount);
+    };
 
-        // Listen for approval events to refresh count immediately
-        const handleApprovalChange = () => {
-            fetchPendingCount();
-        };
-        window.addEventListener('approvalStatusChanged', handleApprovalChange);
-
-        return () => {
-            clearInterval(interval);
-            window.removeEventListener('approvalStatusChanged', handleApprovalChange);
-        };
-    }, []);
-
-    // Refetch count whenever route changes
-    useEffect(() => {
-        fetchPendingCount();
-    }, [location.pathname]);
-
-    const fetchPendingCount = async () => {
+    // 1. Fetch birthdays, anniversaries, and incomplete profiles ONLY ONCE on mount / login
+    const fetchStaticNotifications = async () => {
         try {
-            setLoadingCount(true);
             const token = localStorage.getItem('token');
-            const user = JSON.parse(localStorage.getItem('user') || '{}');
-
+            const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
             if (!token) return;
 
-            // Get pending leaves count and details if allowed
-            let pendingLeaves = 0;
-            let leaves = [];
-            if (canApproveLeave(user.role)) {
-                try {
-                    const response = await axios.get(`${API_BASE_URL}/api/leave/requests`,
-                        {
-                            params: { status: 'Pending', limit: 5, page: 1 },
-                            headers: { 'x-access-token': token }
-                        }
-                    );
-                    leaves = response.data.data || [];
-                    pendingLeaves = response.data.pagination?.totalCount || 0;
-                } catch (e) { console.error('Error fetching leave count:', e); }
-            }
-
-            // Get pending on-duty count and details if allowed
-            let pendingOnDuty = 0;
-            let onDuty = [];
-            if (canApproveOnDuty(user.role)) {
-                try {
-                    const onDutyResponse = await axios.get(`${API_BASE_URL}/api/onduty`,
-                        {
-                            params: { status: 'Pending', limit: 5, page: 1 },
-                            headers: { 'x-access-token': token }
-                        }
-                    );
-                    onDuty = onDutyResponse.data.data || [];
-                    pendingOnDuty = onDutyResponse.data.pagination?.totalCount || 0;
-                } catch (e) { console.error('Error fetching on-duty count:', e); }
-            }
-
-            // Get incomplete profiles if allowed
             let incompleteProfiles = [];
-            if (canManageUsers(user.role)) {
+            if (canManageUsers(currentUser.role)) {
                 try {
                     const response = await axios.get(`${API_BASE_URL}/api/admin/incomplete-profiles`, {
                         headers: { 'x-access-token': token }
@@ -125,10 +253,9 @@ const Header = () => {
                 }
             }
 
-            // Get birthdays if allowed
             let birthdays = [];
             let pendingWishCount = 0;
-            if (canViewBirthdays(user.role)) {
+            if (canViewBirthdays(currentUser.role)) {
                 try {
                     const response = await axios.get(`${API_BASE_URL}/api/admin/dashboard/birthdays`, {
                         headers: { 'x-access-token': token }
@@ -142,10 +269,9 @@ const Header = () => {
                 }
             }
 
-            // Get anniversaries if allowed
             let anniversaries = [];
             let pendingAnniversaryWishCount = 0;
-            if (canViewAnniversaries(user.role)) {
+            if (canViewAnniversaries(currentUser.role)) {
                 try {
                     const response = await axios.get(`${API_BASE_URL}/api/admin/dashboard/anniversaries`, {
                         headers: { 'x-access-token': token }
@@ -159,28 +285,136 @@ const Header = () => {
                 }
             }
 
-            setNotifications({
-                leaves,
-                onDuty,
+            staticDataRef.current = {
                 incompleteProfiles,
                 birthdays,
                 pendingWishCount,
                 anniversaries,
                 pendingAnniversaryWishCount
-            });
+            };
 
-            // Calculate total count (approvals count + 1 if there are incomplete profiles + 1 if there are birthdays + 1 if there are anniversaries)
-            const approvalCount = pendingLeaves + pendingOnDuty;
-            const incompleteCount = incompleteProfiles.length > 0 ? 1 : 0;
-            const birthdayCount = birthdays.length > 0 ? 1 : 0;
-            const anniversaryCount = anniversaries.length > 0 ? 1 : 0;
-            setPendingCount(approvalCount + incompleteCount + birthdayCount + anniversaryCount);
+            setNotifications(prev => ({
+                ...prev,
+                incompleteProfiles,
+                birthdays,
+                pendingWishCount,
+                anniversaries,
+                pendingAnniversaryWishCount
+            }));
+
+            // Sync badge with current approvals count
+            setNotifications(curr => {
+                const leavesCount = curr.leaves.length;
+                const onDutyCount = curr.onDuty.length;
+                syncTotalBadgeCount(leavesCount, onDutyCount);
+                return curr;
+            });
+        } catch (err) {
+            console.error('Error fetching static notifications:', err);
+        }
+    };
+
+    // 2. Fetch dynamic pending approvals (leaves & on-duty)
+    const fetchPendingApprovals = async (forceRefresh = false) => {
+        if (document.hidden && !forceRefresh) return;
+
+        try {
+            setLoadingCount(true);
+            lastFetchRef.current = Date.now();
+            const token = localStorage.getItem('token');
+            const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+            if (!token) return;
+
+            let pendingLeaves = 0;
+            let leaves = [];
+            if (canApproveLeave(currentUser.role)) {
+                try {
+                    const response = await axios.get(`${API_BASE_URL}/api/leave/requests`, {
+                        params: { status: 'Pending', limit: 5, page: 1 },
+                        headers: { 'x-access-token': token }
+                    });
+                    leaves = response.data.data || [];
+                    pendingLeaves = response.data.pagination?.totalCount || 0;
+                } catch (e) {
+                    console.error('Error fetching leave count:', e);
+                }
+            }
+
+            let pendingOnDuty = 0;
+            let onDuty = [];
+            if (canApproveOnDuty(currentUser.role)) {
+                try {
+                    const onDutyResponse = await axios.get(`${API_BASE_URL}/api/onduty`, {
+                        params: { status: 'Pending', limit: 5, page: 1 },
+                        headers: { 'x-access-token': token }
+                    });
+                    onDuty = onDutyResponse.data.data || [];
+                    pendingOnDuty = onDutyResponse.data.pagination?.totalCount || 0;
+                } catch (e) {
+                    console.error('Error fetching on-duty count:', e);
+                }
+            }
+
+            // Broadcast approval count so Sidebar doesn't make duplicate requests
+            window.dispatchEvent(new CustomEvent('approvalsCountUpdated', {
+                detail: { count: pendingLeaves + pendingOnDuty, pendingLeaves, pendingOnDuty }
+            }));
+
+            setNotifications(prev => ({
+                ...prev,
+                leaves,
+                onDuty
+            }));
+
+            syncTotalBadgeCount(pendingLeaves, pendingOnDuty);
         } catch (error) {
-            console.error('Error fetching pending count:', error);
+            console.error('Error fetching pending approvals:', error);
         } finally {
             setLoadingCount(false);
         }
     };
+
+    useEffect(() => {
+        // Fetch static celebrations & incomplete profiles ONLY ONCE on mount / login
+        fetchStaticNotifications();
+
+        // Fetch dynamic approvals on mount
+        fetchPendingApprovals(true);
+
+        // Periodically refresh ONLY pending approvals every 60 seconds (when tab is visible)
+        const interval = setInterval(() => {
+            if (!document.hidden) {
+                fetchPendingApprovals(false);
+            }
+        }, 60000);
+
+        // Listen for approval changes to refresh approvals count immediately
+        const handleApprovalChange = () => {
+            fetchPendingApprovals(true);
+        };
+        window.addEventListener('approvalStatusChanged', handleApprovalChange);
+
+        // Listen for wish events to refresh celebrations
+        const handleCelebrationsUpdate = () => {
+            fetchStaticNotifications();
+        };
+        window.addEventListener('celebrationsUpdated', handleCelebrationsUpdate);
+
+        // Refresh when returning to tab after being away for > 60 seconds
+        const handleVisibilityChange = () => {
+            if (!document.hidden && Date.now() - lastFetchRef.current >= 60000) {
+                fetchPendingApprovals(false);
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('approvalStatusChanged', handleApprovalChange);
+            window.removeEventListener('celebrationsUpdated', handleCelebrationsUpdate);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, []);
 
     const handleLogout = async () => {
         setIsLoggingOut(true);
@@ -200,25 +434,30 @@ const Header = () => {
         } finally {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
-            toast.success('Logged out. See you soon!', {
+            localStorage.removeItem('mustChangePassword');
+            localStorage.removeItem('mustCompleteDeclaration');
+            toast.success('Successfully logged out', {
                 style: {
-                    background: '#4b5563',
+                    background: '#10B981',
                     color: '#fff'
                 }
             });
-            navigate('/session-expired', { state: { reason: 'logout' } });
+            navigate('/login', { state: { message: 'Successfully logged out' }, replace: true });
         }
     };
 
     return (
-        <header className="bg-[var(--header-bg)] border-b border-[var(--border-color)] shadow-sm transition-colors duration-300">
+        <header className="bg-[var(--header-bg)] border-b border-[var(--border-color)] shadow-sm transition-colors duration-300 relative z-40">
             <div className="flex items-center justify-between px-8 py-4">
-                <div className="flex items-center gap-3">
-                    <BrandLogo showText={false} iconSize="w-10 h-10" />
-                    <div>
-                        <h1 className="text-2xl font-bold text-[var(--text-main)] transition-colors">WorkPulse</h1>
-                        <p className="text-sm text-[var(--text-muted)]">Leave and On-Duty Management System</p>
-                    </div>
+                <div className="flex flex-col justify-center min-w-0 pr-4">
+                    <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-main)] tracking-tight truncate leading-tight">
+                        {headerInfo.title}
+                    </h1>
+                    {headerInfo.subtitle && (
+                        <p className="text-xs sm:text-sm text-[var(--text-muted)] font-medium truncate mt-0.5">
+                            {headerInfo.subtitle}
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-4">
@@ -252,7 +491,7 @@ const Header = () => {
                                 <div className="max-h-96 overflow-y-auto py-1 divide-y divide-slate-50 dark:divide-slate-800/50">
                                     {pendingCount === 0 ? (
                                         <div className="flex flex-col items-center justify-center py-8 px-4 text-center">
-                                            <span className="text-2xl mb-2">✨</span>
+                                            <LuSparkles className="w-8 h-8 text-amber-400 mb-2" />
                                             <p className="text-xs font-bold text-slate-400">All caught up! No pending actions.</p>
                                         </div>
                                     ) : (
@@ -266,7 +505,9 @@ const Header = () => {
                                                     }}
                                                     className="w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer flex gap-3 items-start"
                                                 >
-                                                    <span className="text-lg bg-amber-50 dark:bg-amber-950/30 p-1.5 rounded-lg flex-shrink-0">⚠️</span>
+                                                    <span className="p-1.5 rounded-lg flex-shrink-0 bg-amber-50 dark:bg-amber-950/30 text-amber-500">
+                                                        <LuTriangleAlert className="w-5 h-5" />
+                                                    </span>
                                                     <div>
                                                         <p className="text-xs font-black text-slate-800 dark:text-slate-200">Incomplete Profiles</p>
                                                         <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
@@ -285,13 +526,15 @@ const Header = () => {
                                                     }}
                                                     className="w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer flex gap-3 items-start"
                                                 >
-                                                    <span className="text-lg bg-pink-50 dark:bg-pink-950/30 p-1.5 rounded-lg flex-shrink-0">🎂</span>
+                                                    <span className="p-1.5 rounded-lg flex-shrink-0 bg-pink-50 dark:bg-pink-950/30 text-pink-500">
+                                                        <LuGift className="w-5 h-5" />
+                                                    </span>
                                                     <div>
                                                         <p className="text-xs font-black text-slate-800 dark:text-slate-200">{notifications.birthdays.length} Birthday{notifications.birthdays.length > 1 ? 's' : ''} Today</p>
                                                         <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
                                                             {notifications.pendingWishCount > 0 
                                                                 ? `${notifications.pendingWishCount} wish${notifications.pendingWishCount > 1 ? 'es' : ''} still to send.` 
-                                                                : 'All wishes have been sent. 🎉'}
+                                                                : 'All wishes have been sent.'}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -306,13 +549,15 @@ const Header = () => {
                                                     }}
                                                     className="w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer flex gap-3 items-start"
                                                 >
-                                                    <span className="text-lg bg-teal-50 dark:bg-teal-950/30 p-1.5 rounded-lg flex-shrink-0">🏆</span>
+                                                    <span className="p-1.5 rounded-lg flex-shrink-0 bg-teal-50 dark:bg-teal-950/30 text-teal-600">
+                                                        <LuAward className="w-5 h-5" />
+                                                    </span>
                                                     <div>
                                                         <p className="text-xs font-black text-slate-800 dark:text-slate-200">{notifications.anniversaries.length} Work Anniversary{notifications.anniversaries.length > 1 ? 'ies' : ''} Today</p>
                                                         <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
                                                             {notifications.pendingAnniversaryWishCount > 0 
                                                                 ? `${notifications.pendingAnniversaryWishCount} wish${notifications.pendingAnniversaryWishCount > 1 ? 'es' : ''} still to send.` 
-                                                                : 'All wishes have been sent. 🎉'}
+                                                                : 'All wishes have been sent.'}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -328,7 +573,9 @@ const Header = () => {
                                                     }}
                                                     className="w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer flex gap-3 items-start"
                                                 >
-                                                    <span className="text-lg bg-blue-50 dark:bg-blue-950/30 p-1.5 rounded-lg flex-shrink-0">🌴</span>
+                                                    <span className="p-1.5 rounded-lg flex-shrink-0 bg-blue-50 dark:bg-blue-950/30 text-blue-500">
+                                                        <LuCalendar className="w-5 h-5" />
+                                                    </span>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex justify-between items-start gap-2">
                                                             <p className="text-xs font-black text-slate-800 dark:text-slate-200 truncate">{item.name}</p>
@@ -354,7 +601,9 @@ const Header = () => {
                                                     }}
                                                     className="w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer flex gap-3 items-start"
                                                 >
-                                                    <span className="text-lg bg-teal-50 dark:bg-teal-950/30 p-1.5 rounded-lg flex-shrink-0">⚡</span>
+                                                    <span className="p-1.5 rounded-lg flex-shrink-0 bg-teal-50 dark:bg-teal-950/30 text-teal-600">
+                                                        <LuZap className="w-5 h-5" />
+                                                    </span>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex justify-between items-start gap-2">
                                                             <p className="text-xs font-black text-slate-800 dark:text-slate-200 truncate">{item.name}</p>
@@ -396,7 +645,7 @@ const Header = () => {
                                     <p className="text-[11px] text-[var(--text-muted)] font-medium">{getRoleDisplayName(user.role)}</p>
                                 </div>
                             </div>
-                            <button className="w-10 h-10 bg-[#1e1b4b] flex items-center justify-center rounded-xl text-[#0ea5e9] font-black border border-[#0ea5e9]/30 shadow-md group-hover:shadow-[#0ea5e9]/20 transition-all transform group-hover:scale-105 active:scale-95 uppercase tracking-tighter">
+                            <button className="w-10 h-10 bg-[#1e1b4b] flex items-center justify-center rounded-xl text-[#0ea5e9] text-2xl leading-none font-black border border-[#0ea5e9]/30 shadow-md group-hover:shadow-[#0ea5e9]/20 transition-all transform group-hover:scale-105 active:scale-95 uppercase tracking-tighter">
                                 {(user.firstname || 'A').charAt(0)}
                             </button>
                         </div>
@@ -417,7 +666,7 @@ const Header = () => {
                                     }}
                                     className="w-full text-left px-3 py-2.5 text-sm text-[var(--text-main)] hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg transition-all flex items-center gap-3 font-medium"
                                 >
-                                    <span className="text-lg">📋</span>
+                                    <LuClipboardList className="w-5 h-5 text-blue-500" />
                                     <span>My Requests</span>
                                 </button>
 
@@ -430,7 +679,7 @@ const Header = () => {
                                         }}
                                         className="w-full text-left px-3 py-2.5 text-sm text-[var(--text-main)] hover:bg-purple-50 dark:hover:bg-purple-950/30 rounded-lg transition-all flex items-center gap-3 font-medium"
                                     >
-                                        <span className="text-lg">🔑</span>
+                                        <LuKeyRound className="w-5 h-5 text-purple-500" />
                                         <span>Change Password</span>
                                     </button>
                                 )}
@@ -448,7 +697,7 @@ const Header = () => {
                                         </>
                                     ) : (
                                         <>
-                                            <span className="text-lg">🚪</span>
+                                            <LuLogOut className="w-5 h-5 text-red-500" />
                                             <span>Sign Out</span>
                                         </>
                                     )}

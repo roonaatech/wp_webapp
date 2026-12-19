@@ -2,6 +2,909 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.14](https://github.com/roonaatech/wp_webapp/compare/v2.19.13...v2.19.14) (2026-12-19)
+
+
+### Styles
+
+* increase font size and add leading-none to user avatar initial in Header ([f585e6d](https://github.com/roonaatech/wp_webapp/commit/f585e6dd108693d2baed5a01b8a530070fa9b9d8))
+
+### [2.19.13](https://github.com/roonaatech/wp_webapp/compare/v2.19.12...v2.19.13) (2026-12-19)
+
+
+### Features
+
+* implement granular role-based access control and widget visibility on dashboard ([4dc6448](https://github.com/roonaatech/wp_webapp/commit/4dc64484b81e45b73b91a1301917975aca781954))
+
+### [2.19.12](https://github.com/roonaatech/wp_webapp/compare/v2.19.11...v2.19.12) (2026-12-19)
+
+### [2.19.11](https://github.com/roonaatech/wp_webapp/compare/v2.19.10...v2.19.11) (2026-12-04)
+
+
+### Features
+
+* restrict bulk import users option to super admins in onboarding mode selection ([5faa31b](https://github.com/roonaatech/wp_webapp/commit/5faa31bfb1270bcd2a76da3908e1f96f56efebe5))
+
+### [2.19.10](https://github.com/roonaatech/wp_webapp/compare/v2.19.9...v2.19.10) (2026-11-13)
+
+
+### Bug Fixes
+
+* handle time-off cancellation restrictions based on in-progress status in attendance and badge prompts ([cf88991](https://github.com/roonaatech/wp_webapp/commit/cf88991c592861cd0d2055f983d66a3d9b995c1f))
+
+### [2.19.9](https://github.com/roonaatech/wp_webapp/compare/v2.19.8...v2.19.9) (2026-11-13)
+
+
+### Bug Fixes
+
+* remove check-in validation restriction when editing time-off request ([1a85f2a](https://github.com/roonaatech/wp_webapp/commit/1a85f2a97b1d18b7244de3ffcf26671d406fed4f))
+
+### [2.19.8](https://github.com/roonaatech/wp_webapp/compare/v2.19.7...v2.19.8) (2026-11-13)
+
+
+### Features
+
+* add time-off handling and stop/cancel options to attendance check-out flow ([194e04e](https://github.com/roonaatech/wp_webapp/commit/194e04e4517a15af5b26cd547e9c546d34f91f93))
+
+### [2.19.7](https://github.com/roonaatech/wp_webapp/compare/v2.19.6...v2.19.7) (2026-11-10)
+
+
+### Features
+
+* add AM/PM toggle controls for start and end time inputs in MyRequests ([9687795](https://github.com/roonaatech/wp_webapp/commit/96877954184ad7c68413cf88107f2826c82dbc60))
+
+
+### Code Refactoring
+
+* remove tab navigation and request forms from MyRequests page ([f6d59e0](https://github.com/roonaatech/wp_webapp/commit/f6d59e0c66555de492144d8dc1876f9d5d256923))
+
+### [2.19.6](https://github.com/roonaatech/wp_webapp/compare/v2.19.5...v2.19.6) (2026-11-09)
+
+
+### Features
+
+* add support for stopping in-progress time-off during check-in ([e5d6ef2](https://github.com/roonaatech/wp_webapp/commit/e5d6ef245a77addac3c20d7ce2464110527b6ad1))
+
+### [2.19.5](https://github.com/roonaatech/wp_webapp/compare/v2.19.4...v2.19.5) (2026-11-04)
+
+
+### Bug Fixes
+
+* format ABiS attendance times correctly using timezone utility ([0c64c49](https://github.com/roonaatech/wp_webapp/commit/0c64c49332a84c2238c39540831ee8bf54eaae51))
+
+### [2.19.4](https://github.com/roonaatech/wp_webapp/compare/v2.19.3...v2.19.4) (2026-10-30)
+
+
+### Code Refactoring
+
+* remove SessionExpired page and redirect directly to login with status messages ([9cfdabb](https://github.com/roonaatech/wp_webapp/commit/9cfdabbad141945d35ce493256625f3676f1fcf8))
+
+### [2.19.3](https://github.com/roonaatech/wp_webapp/compare/v2.19.2...v2.19.3) (2026-10-26)
+
+
+### Features
+
+* integrate ABiS login and logout timings into manual attendance rows and modal ([298327f](https://github.com/roonaatech/wp_webapp/commit/298327fcb079529f4d09ae2a96ab5d4b8a4a423b))
+
+### [2.19.2](https://github.com/roonaatech/wp_webapp/compare/v2.19.1...v2.19.2) (2026-10-25)
+
+
+### Features
+
+* add support for part-time attendance compliance hours in configuration and reports ([521bb31](https://github.com/roonaatech/wp_webapp/commit/521bb310ffc09d9f1810db05506eeb532bf934dd))
+
+### [2.19.1](https://github.com/roonaatech/wp_webapp/compare/v2.19.0...v2.19.1) (2026-10-24)
+
+
+### Bug Fixes
+
+* resolve sidebar submenu clipping and z-index overlap issues ([2899076](https://github.com/roonaatech/wp_webapp/commit/289907600ba06a3e5cf323f7f540dd0a0c11911a))
+
+## [2.19.0](https://github.com/roonaatech/wp_webapp/compare/v2.18.24...v2.19.0) (2026-10-23)
+
+
+### Code Refactoring
+
+* update employee onboarding work configuration options and remove face ID registration page ([7e8b46a](https://github.com/roonaatech/wp_webapp/commit/7e8b46ac16c76aefef766af613ddf27f7db1f494))
+
+### [2.18.24](https://github.com/roonaatech/wp_webapp/compare/v2.18.23...v2.18.24) (2026-10-23)
+
+
+### Code Refactoring
+
+* extend QR confirmation countdown to 30 seconds and treat Sundays as compliant in monthly summary reports ([783c528](https://github.com/roonaatech/wp_webapp/commit/783c528966ca6660db2e8ccda9342c517b7c9195))
+
+### [2.18.23](https://github.com/roonaatech/wp_webapp/compare/v2.18.22...v2.18.23) (2026-10-22)
+
+
+### Features
+
+* add time-off handling options to attendance check-in confirmation modal ([26024db](https://github.com/roonaatech/wp_webapp/commit/26024db9b93eae037071a188d1382ebc2bfdea23))
+
+### [2.18.22](https://github.com/roonaatech/wp_webapp/compare/v2.18.21...v2.18.22) (2026-10-21)
+
+
+### Features
+
+* enhance DateFilterInput component and expand timezone date formatting options ([523cbb9](https://github.com/roonaatech/wp_webapp/commit/523cbb9a644429a97081ca128190da087e389390))
+
+### [2.18.21](https://github.com/roonaatech/wp_webapp/compare/v2.18.20...v2.18.21) (2026-10-21)
+
+
+### Bug Fixes
+
+* validate that start date is not after end date in Activities filter ([7ae636f](https://github.com/roonaatech/wp_webapp/commit/7ae636f19394db67a1b8189fb726c8ea5c157414))
+
+### [2.18.20](https://github.com/roonaatech/wp_webapp/compare/v2.18.19...v2.18.20) (2026-10-20)
+
+
+### Features
+
+* improve user list row interactions and add escape key handler for user details view ([2abbbe5](https://github.com/roonaatech/wp_webapp/commit/2abbbe575c6065834eb069797e77689627d8de93))
+
+### [2.18.19](https://github.com/roonaatech/wp_webapp/compare/v2.18.18...v2.18.19) (2026-10-19)
+
+
+### Features
+
+* add badge styling for new activity types in Activities page ([efb4ab6](https://github.com/roonaatech/wp_webapp/commit/efb4ab681ae55bfdb7b57f5ae88c925e93eb9800))
+
+### [2.18.18](https://github.com/roonaatech/wp_webapp/compare/v2.18.17...v2.18.18) (2026-10-19)
+
+
+### Features
+
+* enhance activity change logs with detailed formatting and holiday support ([85031f5](https://github.com/roonaatech/wp_webapp/commit/85031f56306e42de0e6e1bc1d446e97d6945a5af))
+
+### [2.18.17](https://github.com/roonaatech/wp_webapp/compare/v2.18.16...v2.18.17) (2026-10-18)
+
+
+### Features
+
+* prevent leave and time-off request submissions on company holidays and display alert banners ([fa32bb8](https://github.com/roonaatech/wp_webapp/commit/fa32bb883e6c031a8787c30657cb0981fe0b06ed))
+
+### [2.18.16](https://github.com/roonaatech/wp_webapp/compare/v2.18.15...v2.18.16) (2026-10-18)
+
+
+### Code Refactoring
+
+* extract ChangePasswordModal into portal component and update MyRequests integration ([a998f0d](https://github.com/roonaatech/wp_webapp/commit/a998f0d80dae6a546b29a61f8803d8058cfce56a))
+
+### [2.18.15](https://github.com/roonaatech/wp_webapp/compare/v2.18.14...v2.18.15) (2026-10-18)
+
+
+### Features
+
+* add approval restrictions for self requests and higher authorities in Approvals page ([7afbc5c](https://github.com/roonaatech/wp_webapp/commit/7afbc5ce9d7f48f3edf3826501bd140075af7b3e))
+
+### [2.18.14](https://github.com/roonaatech/wp_webapp/compare/v2.18.13...v2.18.14) (2026-10-17)
+
+
+### Features
+
+* add editable end time and date functionality for on-duty requests ([029d8e7](https://github.com/roonaatech/wp_webapp/commit/029d8e78d08e9bff31da639b17914e17b8db633a))
+
+### [2.18.13](https://github.com/roonaatech/wp_webapp/compare/v2.18.12...v2.18.13) (2026-10-17)
+
+### [2.18.12](https://github.com/roonaatech/wp_webapp/compare/v2.18.11...v2.18.12) (2026-10-17)
+
+
+### Code Refactoring
+
+* update manual attendance menu labels and format Sidebar component styles ([a8307b8](https://github.com/roonaatech/wp_webapp/commit/a8307b874b73bdf5d598b7231216e9ef7b85746b))
+
+### [2.18.11](https://github.com/roonaatech/wp_webapp/compare/v2.18.10...v2.18.11) (2026-10-17)
+
+
+### Features
+
+* add custom dismiss button to hot-toast notifications in App component ([0304269](https://github.com/roonaatech/wp_webapp/commit/0304269140a2dd2e8e457eb93e5b9b8f1d74df4a))
+
+### [2.18.10](https://github.com/roonaatech/wp_webapp/compare/v2.18.9...v2.18.10) (2026-10-17)
+
+
+### Features
+
+* add support for reason and notes fields and filter out internal IDs in activity change logs ([dc0b7f1](https://github.com/roonaatech/wp_webapp/commit/dc0b7f146e2906280eeb44dfeed39b7065786633))
+
+### [2.18.9](https://github.com/roonaatech/wp_webapp/compare/v2.18.8...v2.18.9) (2026-10-16)
+
+
+### Features
+
+* add SingleSelectDropdown component and integrate punch source and compliance filters in AttendanceReport ([d880acd](https://github.com/roonaatech/wp_webapp/commit/d880acd8912e48e5b934b7f32c2612b05426f321))
+
+### [2.18.8](https://github.com/roonaatech/wp_webapp/compare/v2.18.7...v2.18.8) (2026-10-16)
+
+
+### Features
+
+* add compliance filter to attendance report UI and export functionality ([6de444b](https://github.com/roonaatech/wp_webapp/commit/6de444b0662b2ca951dc9c6f86febd970ff59027))
+
+### [2.18.7](https://github.com/roonaatech/wp_webapp/compare/v2.18.6...v2.18.7) (2026-10-16)
+
+
+### Features
+
+* replace employee search input with multi-select dropdown in ManualAttendance ([dc41fc3](https://github.com/roonaatech/wp_webapp/commit/dc41fc3729be265e04a464a51c295baeaa2e03b2))
+
+### [2.18.6](https://github.com/roonaatech/wp_webapp/compare/v2.18.5...v2.18.6) (2026-10-16)
+
+
+### Features
+
+* add Weekly Off handling and UI styling for Sundays in MonthlySummaryReport ([2e7d6f4](https://github.com/roonaatech/wp_webapp/commit/2e7d6f4c4c1d02de1753a4b67fdf81280d2e8e27))
+
+### [2.18.5](https://github.com/roonaatech/wp_webapp/compare/v2.18.4...v2.18.5) (2026-10-15)
+
+
+### Code Refactoring
+
+* hide disabled attendance module cards and tabs in monthly summary and reports ([e1a886b](https://github.com/roonaatech/wp_webapp/commit/e1a886b3eeff275fbc680efa4e8bf870a0399bab))
+
+### [2.18.4](https://github.com/roonaatech/wp_webapp/compare/v2.18.3...v2.18.4) (2026-10-14)
+
+
+### Code Refactoring
+
+* optimize celebration and notification fetching logic in header and dashboard components ([683ef4b](https://github.com/roonaatech/wp_webapp/commit/683ef4b6de37a01afeaeeeaf1db7c6071461f8a4))
+
+### [2.18.3](https://github.com/roonaatech/wp_webapp/compare/v2.18.2...v2.18.3) (2026-10-13)
+
+
+### Code Refactoring
+
+* update leave type card styling and highlight negative balances in red ([c1a60e4](https://github.com/roonaatech/wp_webapp/commit/c1a60e409a05b9136d4a06cb78e8aab6ce40d7cb))
+
+### [2.18.2](https://github.com/roonaatech/wp_webapp/compare/v2.18.1...v2.18.2) (2026-10-13)
+
+
+### Code Refactoring
+
+* update user details expansion panel tabs and add leave type color palettes ([1ec32c3](https://github.com/roonaatech/wp_webapp/commit/1ec32c378301fd7998e6046be66c7aad95eda8d1))
+
+### [2.18.1](https://github.com/roonaatech/wp_webapp/compare/v2.18.0...v2.18.1) (2026-10-13)
+
+
+### Code Refactoring
+
+* remove Module Management settings section and unused FiLayers icon in Settings page ([28b91b2](https://github.com/roonaatech/wp_webapp/commit/28b91b2db554b558bf328f317c5fd3ab24fb6b2e))
+
+## [2.18.0](https://github.com/roonaatech/wp_webapp/compare/v2.17.17...v2.18.0) (2026-10-13)
+
+
+### Features
+
+* add module configuration and conditional attendance feature toggles across pages ([14d6e6f](https://github.com/roonaatech/wp_webapp/commit/14d6e6f835f8d569a55c683a04ec8d5e0bc25de3))
+
+### [2.17.17](https://github.com/roonaatech/wp_webapp/compare/v2.17.16...v2.17.17) (2026-10-13)
+
+
+### Code Refactoring
+
+* scope formatDateForModal inside Approvals component and fix authentication and linting checks ([2169bff](https://github.com/roonaatech/wp_webapp/commit/2169bffa1ef2166bc0179df2084e6663310786be))
+
+### [2.17.16](https://github.com/roonaatech/wp_webapp/compare/v2.17.15...v2.17.16) (2026-10-13)
+
+
+### Code Refactoring
+
+* update container layout width and padding in attendance pages ([d6b6fbf](https://github.com/roonaatech/wp_webapp/commit/d6b6fbfd83ab9f88870934c210404621664f8f91))
+
+### [2.17.15](https://github.com/roonaatech/wp_webapp/compare/v2.17.14...v2.17.15) (2026-10-13)
+
+
+### Code Refactoring
+
+* update labels and descriptions for past days settings to specify working days ([aca77bc](https://github.com/roonaatech/wp_webapp/commit/aca77bcc6884962eddbe1d60c809d2f147811ddc))
+
+### [2.17.14](https://github.com/roonaatech/wp_webapp/compare/v2.17.13...v2.17.14) (2026-10-13)
+
+
+### Features
+
+* add time-off past days restriction setting and validation in requests page ([cf970e3](https://github.com/roonaatech/wp_webapp/commit/cf970e347dc8fcec8e17a6078623167a3e91669d))
+
+### [2.17.13](https://github.com/roonaatech/wp_webapp/compare/v2.17.12...v2.17.13) (2026-10-12)
+
+
+### Features
+
+* add workforce presence and attendance dynamics metrics card to dashboard ([3904209](https://github.com/roonaatech/wp_webapp/commit/3904209f9b25928cce71208e96b1a20db4570321))
+
+### [2.17.12](https://github.com/roonaatech/wp_webapp/compare/v2.17.11...v2.17.12) (2026-10-12)
+
+
+### Features
+
+* filter zero-attendance Sundays and holidays in trend chart and add tooltip labels ([994d12a](https://github.com/roonaatech/wp_webapp/commit/994d12a65c30ed321444709dee0cb72e841de8bb))
+
+
+### Code Refactoring
+
+* remove face registration features and update login validation flow ([69735a5](https://github.com/roonaatech/wp_webapp/commit/69735a5c102c36289c5bbcee999ab9c99ffd5946))
+
+### [2.17.11](https://github.com/roonaatech/wp_webapp/compare/v2.17.10...v2.17.11) (2026-10-12)
+
+### [2.17.10](https://github.com/roonaatech/wp_webapp/compare/v2.17.9...v2.17.10) (2026-10-08)
+
+
+### Features
+
+* add workforce stats, holiday tracking, and dashboard refresh capabilities to Dashboard page ([4149c9d](https://github.com/roonaatech/wp_webapp/commit/4149c9d96d2f1b060a3a033e3bb86608b42375c3))
+
+### [2.17.9](https://github.com/roonaatech/wp_webapp/compare/v2.17.8...v2.17.9) (2026-10-04)
+
+
+### Features
+
+* add support for custom context path redirection for service accounts ([28e358a](https://github.com/roonaatech/wp_webapp/commit/28e358aa0d8d295ee5b2cb4193fdf0c5c9abe556))
+
+### [2.17.8](https://github.com/roonaatech/wp_webapp/compare/v2.17.7...v2.17.8) (2026-10-03)
+
+
+### Features
+
+* add role-based permissions and UI controls for viewing staff change history ([fbcf813](https://github.com/roonaatech/wp_webapp/commit/fbcf81323c97567a45d11405cc8532688cfe9299))
+
+### [2.17.7](https://github.com/roonaatech/wp_webapp/compare/v2.17.6...v2.17.7) (2026-10-03)
+
+
+### Features
+
+* add absent days tracking and reporting in monthly summary export and UI ([62f3e3d](https://github.com/roonaatech/wp_webapp/commit/62f3e3d9f241a94566b64877ccd9328a6a7c9117))
+
+### [2.17.6](https://github.com/roonaatech/wp_webapp/compare/v2.17.5...v2.17.6) (2026-10-03)
+
+
+### Features
+
+* add new Work & Permissions onboarding tab and split work mode settings ([8f5629e](https://github.com/roonaatech/wp_webapp/commit/8f5629e95b868ebad61216f47586a8aa4c699c07))
+
+### [2.17.5](https://github.com/roonaatech/wp_webapp/compare/v2.17.4...v2.17.5) (2026-10-03)
+
+
+### Features
+
+* add change history tab and tracking features to user management profile view ([4e5e048](https://github.com/roonaatech/wp_webapp/commit/4e5e0480945fb98e33588d01b3e8bafea3e8656e))
+
+### [2.17.4](https://github.com/roonaatech/wp_webapp/compare/v2.17.3...v2.17.4) (2026-10-03)
+
+
+### Code Refactoring
+
+* remove group collapse and bulk toggle functionality from Roles and Users pages ([746544b](https://github.com/roonaatech/wp_webapp/commit/746544be5a19f154efff4aab107f7d540a370ee6))
+
+### [2.17.3](https://github.com/roonaatech/wp_webapp/compare/v2.17.2...v2.17.3) (2026-10-02)
+
+
+### Code Refactoring
+
+* streamline attendance configuration logic and remove compliance settings banner ([afc157b](https://github.com/roonaatech/wp_webapp/commit/afc157b0a34515a4c97faf5025ff53ee728a3347))
+
+### [2.17.2](https://github.com/roonaatech/wp_webapp/compare/v2.17.1...v2.17.2) (2026-10-02)
+
+
+### Code Refactoring
+
+* compute role permission counts dynamically and exclude holidays and Sundays from attendance logs ([0d421c5](https://github.com/roonaatech/wp_webapp/commit/0d421c53f86eca929f19f1314c60996afcfa29a0))
+
+### [2.17.1](https://github.com/roonaatech/wp_webapp/compare/v2.17.0...v2.17.1) (2026-10-02)
+
+
+### Features
+
+* add form validation and day-of-week support to holidays page ([41b60dd](https://github.com/roonaatech/wp_webapp/commit/41b60dd4ddf82bbe7f56b97fa09547c820ba9dc1))
+* add holiday tracking and display to monthly summary report ([d113eec](https://github.com/roonaatech/wp_webapp/commit/d113eec4d019cf1bbf7600d556afdeb6ebbd6b85))
+
+## [2.17.0](https://github.com/roonaatech/wp_webapp/compare/v2.16.8...v2.17.0) (2026-10-02)
+
+
+### Features
+
+* add holidays management page and calendar support ([d9b460b](https://github.com/roonaatech/wp_webapp/commit/d9b460ba70f54cf1f9ebaf4c5ea3c4e64ab2dadc))
+
+### [2.16.8](https://github.com/roonaatech/wp_webapp/compare/v2.16.7...v2.16.8) (2026-09-29)
+
+
+### Code Refactoring
+
+* replace alerts with toast notifications, add inline reset confirmation, and remove time input constraints ([bd80a3a](https://github.com/roonaatech/wp_webapp/commit/bd80a3a4dd0c048a26522e959610da9154169494))
+
+### [2.16.7](https://github.com/roonaatech/wp_webapp/compare/v2.16.6...v2.16.7) (2026-09-29)
+
+
+### Features
+
+* add inline error validation for check-out time in AttendanceReport ([2567a04](https://github.com/roonaatech/wp_webapp/commit/2567a0452c875cd766c8f2486e59c040fb17bf10))
+
+### [2.16.6](https://github.com/roonaatech/wp_webapp/compare/v2.16.5...v2.16.6) (2026-09-29)
+
+
+### Features
+
+* improve check-in timer accuracy, time parsing, and optimistic state updates in MyBadge ([98a8a5e](https://github.com/roonaatech/wp_webapp/commit/98a8a5e557dbb764d7703e6350d267b548e12682))
+
+
+### Code Refactoring
+
+* import useMemo hook in MyBadge page ([335a9a8](https://github.com/roonaatech/wp_webapp/commit/335a9a8d609b4dfbd5f89429cd82a9db97e6d2ad))
+
+### [2.16.5](https://github.com/roonaatech/wp_webapp/compare/v2.16.4...v2.16.5) (2026-09-29)
+
+
+### Features
+
+* add 2-phase GPS geolocation fallback and improve iOS location permission guidance UI ([775ca03](https://github.com/roonaatech/wp_webapp/commit/775ca03d28412e10e7365f20091b361e685b179e))
+
+### [2.16.4](https://github.com/roonaatech/wp_webapp/compare/v2.16.3...v2.16.4) (2026-09-29)
+
+
+### Code Refactoring
+
+* extract work mode validation into helper functions and add client timezone to badge requests ([d771043](https://github.com/roonaatech/wp_webapp/commit/d771043efaaebb7b8525a842aa5845a2a42073da))
+
+### [2.16.3](https://github.com/roonaatech/wp_webapp/compare/v2.16.2...v2.16.3) (2026-09-29)
+
+
+### Features
+
+* add location permission help modal with step-by-step instructions for iOS and Android ([e241d4e](https://github.com/roonaatech/wp_webapp/commit/e241d4e28b264eefb37e03576320b0d76c61f61d))
+
+### [2.16.2](https://github.com/roonaatech/wp_webapp/compare/v2.16.1...v2.16.2) (2026-09-29)
+
+
+### Code Refactoring
+
+* replace LuHome icon with LuHouse in MyBadge and MyRequests pages ([61193fa](https://github.com/roonaatech/wp_webapp/commit/61193faecbcc9775db64a76cb5851b17f7577a38))
+
+### [2.16.1](https://github.com/roonaatech/wp_webapp/compare/v2.16.0...v2.16.1) (2026-09-29)
+
+
+### Code Refactoring
+
+* wrap captureLocation in a Promise and fetch fresh GPS coordinates for WFH punch ([6ddeaff](https://github.com/roonaatech/wp_webapp/commit/6ddeafff6dea4f5cc9e32dee0e84e3791d0bb518))
+
+## [2.16.0](https://github.com/roonaatech/wp_webapp/compare/v2.15.4...v2.16.0) (2026-09-29)
+
+
+### Features
+
+* add hybrid work mode support and attendance punch source filtering ([d660b0a](https://github.com/roonaatech/wp_webapp/commit/d660b0ad223b1364dd1c67104209f111ed3098dc))
+
+### [2.15.4](https://github.com/roonaatech/wp_webapp/compare/v2.15.3...v2.15.4) (2026-09-29)
+
+
+### Code Refactoring
+
+* rename Regular work mode option to Office across components ([671f3f6](https://github.com/roonaatech/wp_webapp/commit/671f3f66ac47d4393518c725dd560df3b2ff0fdd))
+
+### [2.15.3](https://github.com/roonaatech/wp_webapp/compare/v2.15.2...v2.15.3) (2026-09-29)
+
+
+### Features
+
+* add copy error details feature to ErrorBoundary and improve timezone handling ([5278466](https://github.com/roonaatech/wp_webapp/commit/5278466a2d07288abcfd2c273ac0b27ffc709e27))
+
+### [2.15.2](https://github.com/roonaatech/wp_webapp/compare/v2.15.1...v2.15.2) (2026-09-29)
+
+
+### Features
+
+* display error message and stack trace in ErrorBoundary component ([31f2e26](https://github.com/roonaatech/wp_webapp/commit/31f2e26c45354fe1c5f002d3d7c144b9f57dfd2b))
+
+### [2.15.1](https://github.com/roonaatech/wp_webapp/compare/v2.15.0...v2.15.1) (2026-09-29)
+
+
+### Features
+
+* add error boundary, safe storage utilities, and informative access-restricted states ([f002a36](https://github.com/roonaatech/wp_webapp/commit/f002a369d7f7371098b09204ee5170ec329df38c))
+
+## [2.15.0](https://github.com/roonaatech/wp_webapp/compare/v2.14.8...v2.15.0) (2026-09-29)
+
+
+### Features
+
+* add employee work mode and hybrid office days selection ([74457a2](https://github.com/roonaatech/wp_webapp/commit/74457a25680a5309401a97edd379b42dfe288d51))
+
+### [2.14.8](https://github.com/roonaatech/wp_webapp/compare/v2.14.7...v2.14.8) (2026-09-29)
+
+
+### Features
+
+* add can_view_dashboard permission to restrict dashboard visibility ([5ac0c43](https://github.com/roonaatech/wp_webapp/commit/5ac0c437d625a1b709f5af28985472d6c102eedb))
+
+
+### Code Refactoring
+
+* extract compareVersions helper function for robust version validation ([8f3a10d](https://github.com/roonaatech/wp_webapp/commit/8f3a10d9bddf2fc4bf1681a611bf218af51a385c))
+
+### [2.14.7](https://github.com/roonaatech/wp_webapp/compare/v2.14.6...v2.14.7) (2026-09-28)
+
+
+### Features
+
+* prevent leave and time-off requests on dates with recorded attendance ([dc5dd38](https://github.com/roonaatech/wp_webapp/commit/dc5dd383718544dd2a0787b2d8f6fc8f61a57b12))
+
+### [2.14.6](https://github.com/roonaatech/wp_webapp/compare/v2.14.5...v2.14.6) (2026-09-28)
+
+
+### Features
+
+* implement granular attendance edit and delete permissions for subordinates and all users ([6bae75e](https://github.com/roonaatech/wp_webapp/commit/6bae75e5e57eb62440964677b2d6cdbbff2bf2d2))
+
+### [2.14.5](https://github.com/roonaatech/wp_webapp/compare/v2.14.4...v2.14.5) (2026-09-28)
+
+
+### Features
+
+* add validation and warning modal for lower version APK uploads ([e0aa641](https://github.com/roonaatech/wp_webapp/commit/e0aa6419434551a938cb1aa8a9a5b9122a919053))
+
+### [2.14.4](https://github.com/roonaatech/wp_webapp/compare/v2.14.3...v2.14.4) (2026-09-28)
+
+
+### Features
+
+* add office hours validation and display constraints to time-off requests ([6e9a1df](https://github.com/roonaatech/wp_webapp/commit/6e9a1df87873f87ef34a653807c11e56d36adfab))
+
+### [2.14.3](https://github.com/roonaatech/wp_webapp/compare/v2.14.2...v2.14.3) (2026-09-27)
+
+
+### Code Refactoring
+
+* replace emoji icons with Lucide React icon components across components and pages ([1ff5681](https://github.com/roonaatech/wp_webapp/commit/1ff5681ef862531fef202b2247734c2174007715))
+
+### [2.14.2](https://github.com/roonaatech/wp_webapp/compare/v2.14.1...v2.14.2) (2026-09-27)
+
+
+### Code Refactoring
+
+* replace attendance sessions modal with a paginated sub-tab in MonthlySummaryReport ([cf5cf11](https://github.com/roonaatech/wp_webapp/commit/cf5cf11456f8f108c871dedcb37c2f3f5c942239))
+
+### [2.14.1](https://github.com/roonaatech/wp_webapp/compare/v2.14.0...v2.14.1) (2026-09-27)
+
+## [2.14.0](https://github.com/roonaatech/wp_webapp/compare/v2.13.5...v2.14.0) (2026-09-27)
+
+
+### Bug Fixes
+
+* **timezone:** safeguard mirrorToTimezone against hour 24 roll-forward at midnight ([2ee7f8c](https://github.com/roonaatech/wp_webapp/commit/2ee7f8c5c390f85c4042833d6b14988510eafb49))
+
+
+### Code Refactoring
+
+* streamline leave status and UI components across attendance views ([44dd65c](https://github.com/roonaatech/wp_webapp/commit/44dd65c4bdcfdf23624c65d6322421dcfbaa304a))
+
+### [2.13.5](https://github.com/roonaatech/wp_webapp/compare/v2.13.4...v2.13.5) (2026-09-27)
+
+
+### Features
+
+* support half-day leaves in manual attendance and robust time parsing for attendance edits ([232f249](https://github.com/roonaatech/wp_webapp/commit/232f249bc0f672ae447502e6338c26dcbd64d032))
+
+### [2.13.4](https://github.com/roonaatech/wp_webapp/compare/v2.13.3...v2.13.4) (2026-09-27)
+
+
+### Bug Fixes
+
+* **attendance:** use parseAppTimezone and add self-healing duration & compliance calculations ([ad43aa1](https://github.com/roonaatech/wp_webapp/commit/ad43aa1d8b209fed3c84a02223f83e17617e0395))
+
+### [2.13.3](https://github.com/roonaatech/wp_webapp/compare/v2.13.2...v2.13.3) (2026-09-27)
+
+
+### Code Refactoring
+
+* prioritize office start and end times for compliance hours calculation and update default fallback to 9 hours ([0e41c59](https://github.com/roonaatech/wp_webapp/commit/0e41c59cdddb10ca0192106d50c99f933f2bd2ed))
+
+### [2.13.2](https://github.com/roonaatech/wp_webapp/compare/v2.13.1...v2.13.2) (2026-09-27)
+
+
+### Features
+
+* add manual attendance support and dynamic office compliance hours configuration ([40935a5](https://github.com/roonaatech/wp_webapp/commit/40935a55649726be0bacd681a9f929a37d032fc5))
+
+### [2.13.1](https://github.com/roonaatech/wp_webapp/compare/v2.13.0...v2.13.1) (2026-09-26)
+
+
+### Bug Fixes
+
+* add setHeaderInfo to PageHeaderContext and update ViewEmployeeProfile to handle header updates ([e6cd00e](https://github.com/roonaatech/wp_webapp/commit/e6cd00e2f8d5d8a622be5257ed8e8164f2f7e354))
+
+## [2.13.0](https://github.com/roonaatech/wp_webapp/compare/v2.12.30...v2.13.0) (2026-09-26)
+
+
+### Code Refactoring
+
+* centralize page headers using a new PageHeaderContext across application pages ([9dd527e](https://github.com/roonaatech/wp_webapp/commit/9dd527eb16864595900aca7d6513e0b41a8387f7))
+
+### [2.12.30](https://github.com/roonaatech/wp_webapp/compare/v2.12.29...v2.12.30) (2026-09-26)
+
+
+### Features
+
+* add initial leave allocation options to employee onboarding ([ce94a0b](https://github.com/roonaatech/wp_webapp/commit/ce94a0bb374f00997981909d8901568e198b6aeb))
+
+### [2.12.29](https://github.com/roonaatech/wp_webapp/compare/v2.12.28...v2.12.29) (2026-09-25)
+
+
+### Features
+
+* add compliance day tracking and date presets to attendance reports and monthly summary exports ([4347774](https://github.com/roonaatech/wp_webapp/commit/4347774e45606e2ce94b80019c6f7a8d4fd7e2d2))
+
+### [2.12.28](https://github.com/roonaatech/wp_webapp/compare/v2.12.27...v2.12.28) (2026-09-25)
+
+
+### Features
+
+* add In Progress status for active check-in sessions in reports and monthly summaries ([e3b7bad](https://github.com/roonaatech/wp_webapp/commit/e3b7bad5bb6ec502c812400f1c604c0dd4195839))
+
+### [2.12.27](https://github.com/roonaatech/wp_webapp/compare/v2.12.26...v2.12.27) (2026-09-25)
+
+
+### Features
+
+* add attendance compliance tracking and update default pagination limit in reports ([70e6bac](https://github.com/roonaatech/wp_webapp/commit/70e6bac30b98f2c4820dbc65feb88cdbd9d95376))
+
+### [2.12.26](https://github.com/roonaatech/wp_webapp/compare/v2.12.25...v2.12.26) (2026-09-25)
+
+
+### Features
+
+* add settingsLoaded event listeners across pages and update app timezone handling ([05ffd1a](https://github.com/roonaatech/wp_webapp/commit/05ffd1afd7bd431e6b22eb52667f9b3e442e55a5))
+
+### [2.12.25](https://github.com/roonaatech/wp_webapp/compare/v2.12.24...v2.12.25) (2026-09-24)
+
+
+### Features
+
+* enhance Attendance kiosk with inactivity timeout, privacy blur, and dynamic timezone support ([5e05c94](https://github.com/roonaatech/wp_webapp/commit/5e05c94b0881f741adad2bb7f67c0a16a62449ba))
+
+### [2.12.24](https://github.com/roonaatech/wp_webapp/compare/v2.12.23...v2.12.24) (2026-09-24)
+
+
+### Features
+
+* add 3 and 6-month attendance chart filters, improve date parsing, and clear auth flags on logout ([7dbc484](https://github.com/roonaatech/wp_webapp/commit/7dbc484f7e7ff42f89efd7ee7bd99172da7d4ce4))
+
+### [2.12.23](https://github.com/roonaatech/wp_webapp/compare/v2.12.22...v2.12.23) (2026-09-23)
+
+### [2.12.22](https://github.com/roonaatech/wp_webapp/compare/v2.12.21...v2.12.22) (2026-09-23)
+
+
+### Features
+
+* add mobile device model fingerprinting and device violation handling for authentication and badge checks ([8277b8c](https://github.com/roonaatech/wp_webapp/commit/8277b8c820daf7ac2fd110cae3b4df5d495d06c9))
+* add mobile web blocking detection and update mobile-only feature UI ([74fec74](https://github.com/roonaatech/wp_webapp/commit/74fec74ae9967408525079aa2125b4cae6aed6fb))
+
+### [2.12.21](https://github.com/roonaatech/wp_webapp/compare/v2.12.20...v2.12.21) (2026-09-23)
+
+### [2.12.20](https://github.com/roonaatech/wp_webapp/compare/v2.12.19...v2.12.20) (2026-09-22)
+
+
+### Bug Fixes
+
+* handle duplicate and invalid Excel sheet names with robust sanitization and fallbacks ([fa4b537](https://github.com/roonaatech/wp_webapp/commit/fa4b5377526a562a181b35610c42eaf8ed1cf614))
+
+### [2.12.19](https://github.com/roonaatech/wp_webapp/compare/v2.12.18...v2.12.19) (2026-09-22)
+
+
+### Code Refactoring
+
+* change default state of inner rows to collapsed in MonthlySummaryReport ([82c0608](https://github.com/roonaatech/wp_webapp/commit/82c0608f9f6de626d7c528e3aa552f87f27e5353))
+
+### [2.12.18](https://github.com/roonaatech/wp_webapp/compare/v2.12.17...v2.12.18) (2026-09-22)
+
+
+### Features
+
+* include attendance sessions and work hours breakdown in monthly summary report export ([094c4cf](https://github.com/roonaatech/wp_webapp/commit/094c4cfd6c0c53549ab099b9a01d272d0bb404c3))
+
+### [2.12.17](https://github.com/roonaatech/wp_webapp/compare/v2.12.16...v2.12.17) (2026-09-22)
+
+
+### Features
+
+* add quick filters and enhance summary UI in Activities page ([b7860e4](https://github.com/roonaatech/wp_webapp/commit/b7860e4e7d0efaaf65c4f4071e539a4cedcafdbc))
+
+### [2.12.16](https://github.com/roonaatech/wp_webapp/compare/v2.12.15...v2.12.16) (2026-09-22)
+
+
+### Code Refactoring
+
+* reposition QR confirmation and result modals to fixed root-level overlays ([01c5fc4](https://github.com/roonaatech/wp_webapp/commit/01c5fc4263af8cd58ea4f813ccd814ff9522659a))
+
+### [2.12.15](https://github.com/roonaatech/wp_webapp/compare/v2.12.14...v2.12.15) (2026-09-22)
+
+
+### Features
+
+* add QR scan confirmation flow to attendance and optimize APK decompression with pako ([3c062ec](https://github.com/roonaatech/wp_webapp/commit/3c062ecd8fa3a719edf0899ca42bf92fc948264e))
+
+### [2.12.14](https://github.com/roonaatech/wp_webapp/compare/v2.12.13...v2.12.14) (2026-09-22)
+
+
+### Features
+
+* send client type during login and display device badges in activities ([9561ea2](https://github.com/roonaatech/wp_webapp/commit/9561ea280945a0bd48576f1e9b8588f6f131afb4))
+
+### [2.12.13](https://github.com/roonaatech/wp_webapp/compare/v2.12.12...v2.12.13) (2026-09-22)
+
+
+### Features
+
+* add registered mobile device management section to employee profile for super admins ([bd1b8b2](https://github.com/roonaatech/wp_webapp/commit/bd1b8b26189828db3e14e766bb1c58bbe9a9e008))
+
+### [2.12.12](https://github.com/roonaatech/wp_webapp/compare/v2.12.11...v2.12.12) (2026-09-22)
+
+
+### Features
+
+* exempt service accounts from inactivity timeouts and remove password visibility toggle ([9cc3d93](https://github.com/roonaatech/wp_webapp/commit/9cc3d93f9313d1f6331d72dbb8f1cd82acbff664))
+
+### [2.12.11](https://github.com/roonaatech/wp_webapp/compare/v2.12.10...v2.12.11) (2026-09-21)
+
+
+### Features
+
+* add login background image, enhance BrandLogo styling, and introduce password visibility toggle ([63912bb](https://github.com/roonaatech/wp_webapp/commit/63912bbacabfce73923660d271b91890d89e896e))
+
+### [2.12.10](https://github.com/roonaatech/wp_webapp/compare/v2.12.9...v2.12.10) (2026-09-21)
+
+
+### Features
+
+* import LuShieldCheck icon in Attendance page ([8f5f8eb](https://github.com/roonaatech/wp_webapp/commit/8f5f8eb4efd34d91ff8f24b847e50b052792d6e6))
+
+### [2.12.9](https://github.com/roonaatech/wp_webapp/compare/v2.12.8...v2.12.9) (2026-09-21)
+
+
+### Code Refactoring
+
+* remove recent scan history and activity feed from Attendance page ([27abe1a](https://github.com/roonaatech/wp_webapp/commit/27abe1a7e62d7d1f614817378eecefa0ba1857fa))
+
+### [2.12.8](https://github.com/roonaatech/wp_webapp/compare/v2.12.7...v2.12.8) (2026-09-21)
+
+
+### Features
+
+* include device fingerprint headers and params in attendance badge request ([f7025ec](https://github.com/roonaatech/wp_webapp/commit/f7025ec5f072ae851a2f314164d7765acf217235))
+
+### [2.12.7](https://github.com/roonaatech/wp_webapp/compare/v2.12.6...v2.12.7) (2026-09-21)
+
+
+### Features
+
+* add x-is-mobile request header and improve mobile client detection ([8e2a012](https://github.com/roonaatech/wp_webapp/commit/8e2a012f4c9d4fe76fdac223739e732426b2d7b9))
+
+### [2.12.6](https://github.com/roonaatech/wp_webapp/compare/v2.12.5...v2.12.6) (2026-09-21)
+
+
+### Features
+
+* add mobile device binding management and reset functionality to employee profile ([bc49c74](https://github.com/roonaatech/wp_webapp/commit/bc49c74f431bbca928bff16359f7111a58709ce7))
+
+### [2.12.5](https://github.com/roonaatech/wp_webapp/compare/v2.12.4...v2.12.5) (2026-09-21)
+
+
+### Features
+
+* implement dual-layer device fingerprint persistence and improve device conflict handling ([dfd2e48](https://github.com/roonaatech/wp_webapp/commit/dfd2e487699922bb0b163be77cc73d9219d5dfda))
+
+### [2.12.4](https://github.com/roonaatech/wp_webapp/compare/v2.12.3...v2.12.4) (2026-09-21)
+
+
+### Features
+
+* implement device fingerprinting and integrate device identification headers for security validation ([d495df7](https://github.com/roonaatech/wp_webapp/commit/d495df7cc17861229e0fc6bd5bdf0a3e0d942272))
+
+### [2.12.3](https://github.com/roonaatech/wp_webapp/compare/v2.12.2...v2.12.3) (2026-09-21)
+
+
+### Features
+
+* add login redirection and conditional validation for mandatory password changes and profile declarations ([4422bc3](https://github.com/roonaatech/wp_webapp/commit/4422bc3fdb8b9846a92f9f77446060110eb27b9d))
+
+### [2.12.2](https://github.com/roonaatech/wp_webapp/compare/v2.12.1...v2.12.2) (2026-09-21)
+
+### [2.12.1](https://github.com/roonaatech/wp_webapp/compare/v2.12.0...v2.12.1) (2026-09-21)
+
+
+### Styles
+
+* update mobile header styling with gradient background and refined UI elements in MyBadge ([a842f72](https://github.com/roonaatech/wp_webapp/commit/a842f7228a8b7e7336b874ecc200ac91938704fd))
+
+
+### Code Refactoring
+
+* remove face capture snapshot modal and table columns from attendance reports ([7598c20](https://github.com/roonaatech/wp_webapp/commit/7598c20b9e9058aef469ee7ff846b4b16e1a2f99))
+
+## [2.12.0](https://github.com/roonaatech/wp_webapp/compare/v2.11.7...v2.12.0) (2026-09-21)
+
+
+### Features
+
+* include side profile images and snapshots in face attendance and registration payloads ([d7638a7](https://github.com/roonaatech/wp_webapp/commit/d7638a75c5d9f121f97f1c7acff682d29861da60))
+
+
+### Code Refactoring
+
+* remove face recognition features and integrate attendance kiosk with new badge view ([2d30bd2](https://github.com/roonaatech/wp_webapp/commit/2d30bd267b7672f29f5f3763b1a64f86a0883835))
+
+### [2.11.7](https://github.com/roonaatech/wp_webapp/compare/v2.11.6...v2.11.7) (2026-09-16)
+
+
+### Features
+
+* restrict Face ID features to super admins and add biometric card view ([866205b](https://github.com/roonaatech/wp_webapp/commit/866205bef882de67e3297f1a74c62bbc9e6a1978))
+
+### [2.11.6](https://github.com/roonaatech/wp_webapp/compare/v2.11.5...v2.11.6) (2026-09-16)
+
+
+### Code Refactoring
+
+* redesign authentication pages with modern UI and enhanced styling ([4439a3f](https://github.com/roonaatech/wp_webapp/commit/4439a3ff2cf9fd7167074e25abfbed8b4a60fafb))
+
+### [2.11.5](https://github.com/roonaatech/wp_webapp/compare/v2.11.4...v2.11.5) (2026-09-16)
+
+
+### Features
+
+* add forgot password feature and granular attendance edit and delete permissions ([301ab3b](https://github.com/roonaatech/wp_webapp/commit/301ab3b721d93b08f43ae046a9a1e56162db09a2))
+
+### [2.11.4](https://github.com/roonaatech/wp_webapp/compare/v2.11.3...v2.11.4) (2026-09-16)
+
+
+### Code Refactoring
+
+* update Face ID status indicators and badges to display Face ID Available ([8947bf2](https://github.com/roonaatech/wp_webapp/commit/8947bf253d022a7835116d019e755252650cdf8a))
+
+### [2.11.3](https://github.com/roonaatech/wp_webapp/compare/v2.11.2...v2.11.3) (2026-09-15)
+
+
+### Features
+
+* Prevent self-reporting in user hierarchy processing ([f0f8ae1](https://github.com/roonaatech/wp_webapp/commit/f0f8ae125a479e1e39efaa797c1b28be220fe2cc))
+
+### [2.11.2](https://github.com/roonaatech/wp_webapp/compare/v2.11.1...v2.11.2) (2026-09-15)
+
+
+### Features
+
+* Add file size column to APK distribution table ([9165040](https://github.com/roonaatech/wp_webapp/commit/9165040653028fbb49b3eaac1dec0cfceb8bcc68))
+
+### [2.11.1](https://github.com/roonaatech/wp_webapp/compare/v2.11.0...v2.11.1) (2026-09-14)
+
+
+### Features
+
+* Add APK version reading functionality in the browser to avoid uploads ([b4cd3f9](https://github.com/roonaatech/wp_webapp/commit/b4cd3f98f3832a3ede8a62d6b57c45d84e299f69))
+
+## [2.11.0](https://github.com/roonaatech/wp_webapp/compare/v2.9.19...v2.11.0) (2026-09-14)
+
+
+### Features
+
+* Implement Face ID removal functionality and associated UI ([7fcc081](https://github.com/roonaatech/wp_webapp/commit/7fcc081653a7259bb3e3e0c967b660932d444149))
+
+
+### Chores
+
+* **release:** 2.10.0 ([44a5bea](https://github.com/roonaatech/wp_webapp/commit/44a5bea248a7ee0b110c127781b68f40f8125cb8))
+
+## [2.10.0](https://github.com/roonaatech/wp_webapp/compare/v2.9.19...v2.10.0) (2026-09-14)
+
+
+### Features
+
+* Implement Face ID removal functionality and associated UI ([7fcc081](https://github.com/roonaatech/wp_webapp/commit/7fcc081653a7259bb3e3e0c967b660932d444149))
+
+### [2.9.19](https://github.com/roonaatech/wp_webapp/compare/v2.9.18...v2.9.19) (2026-08-29)
+
+
+### Bug Fixes
+
+* conditionalize present attendance display based on absent status toggle in Users page ([5f35b19](https://github.com/roonaatech/wp_webapp/commit/5f35b190073a3cdfdb8f8598aff47ceb398bbc91))
+
 ### [2.9.18](https://github.com/roonaatech/wp_webapp/compare/v2.9.17...v2.9.18) (2026-08-22)
 
 

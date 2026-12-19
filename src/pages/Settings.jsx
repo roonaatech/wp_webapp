@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { FiSave, FiSettings, FiClock, FiGlobe, FiCalendar, FiBell, FiGift, FiAward } from 'react-icons/fi';
+import { FiSave, FiSettings, FiClock, FiGlobe, FiCalendar, FiBell, FiGift, FiAward, FiCheckCircle, FiShield } from 'react-icons/fi';
 import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { fetchRoles, getRoleById, canManageSystemSettings } from '../utils/roleUtils';
 import { TIMEZONE_OPTIONS } from '../utils/timezone.util';
+import { getAttendanceConfig } from '../utils/attendanceConfig';
 
 // Helper to parse "minute hour * * *" into { hour12, minute, ampm }
 const parseCronToTime = (cronStr) => {
@@ -41,6 +42,17 @@ const formatTimeToCron = (hour12, minute, ampm) => {
     return `${parseInt(minute, 10)} ${hour24} * * *`;
 };
 
+// Helper to calculate hours between two time strings "HH:mm"
+const calculateHoursBetween = (startTime, endTime) => {
+    if (!startTime || !endTime) return 0;
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    const startMin = sh * 60 + (sm || 0);
+    const endMin = eh * 60 + (em || 0);
+    const diff = endMin - startMin;
+    return diff > 0 ? Math.round((diff / 60) * 100) / 100 : 0;
+};
+
 export default function Settings() {
     const navigate = useNavigate();
     const [permissionChecked, setPermissionChecked] = useState(false);
@@ -54,8 +66,11 @@ export default function Settings() {
     // Settings State - organized by category
     const [settings, setSettings] = useState({
         max_time_off_hours: '',
+        time_off_past_days_allowed: '0',
+        allowed_time_off_per_month: '2',
         application_timezone: 'America/Chicago',
         leave_past_days_allowed: '0',
+        allowed_leave_per_month: '1',
         enable_pending_request_reminders: 'true',
         pending_request_reminder_days: '3',
         pending_request_reminder_schedule: '0 8 * * *',
@@ -69,7 +84,12 @@ export default function Settings() {
         anniversary_notification_schedule: '0 8 * * *',
         google_maps_api_key: '',
         session_timeout: '168',
-        inactivity_timeout: '5'
+        inactivity_timeout: '5',
+        attendance_compliance_hours: String(getAttendanceConfig().complianceHours),
+        attendance_compliance_hours_part_time: String(getAttendanceConfig().complianceHoursPartTime || 4.5),
+        office_start_time: getAttendanceConfig().startTime,
+        office_end_time: getAttendanceConfig().endTime,
+        module_attendance_enabled: 'true'
     });
 
     // Define settings configuration for easy expansion
@@ -96,7 +116,9 @@ export default function Settings() {
                         { value: 'MMM DD, YYYY', label: 'Feb 28, 2026 (MMM DD, YYYY)' },
                         { value: 'DD/MM/YYYY', label: '28/02/2026 (DD/MM/YYYY)' },
                         { value: 'MM/DD/YYYY', label: '02/28/2026 (MM/DD/YYYY)' },
-                        { value: 'YYYY-MM-DD', label: '2026-02-28 (YYYY-MM-DD)' }
+                        { value: 'YYYY-MM-DD', label: '2026-02-28 (YYYY-MM-DD)' },
+                        { value: 'DD-MM-YYYY', label: '28-02-2026 (DD-MM-YYYY)' },
+                        { value: 'MM-DD-YYYY', label: '02-28-2026 (MM-DD-YYYY)' }
                     ],
                     placeholder: 'Select date format'
                 },
@@ -117,7 +139,14 @@ export default function Settings() {
                     description: 'API key used to display Google Maps on-duty routes and location details',
                     type: 'text',
                     placeholder: 'Enter Google Maps API Key'
-                },
+                }
+            ]
+        },
+        {
+            category: 'Session & Inactivity Configuration',
+            description: 'Manage user session duration, inactivity timeouts, and automatic logout warnings',
+            icon: <FiShield className="text-indigo-600" />,
+            settings: [
                 {
                     key: 'session_timeout',
                     label: 'Session Timeout',
@@ -154,6 +183,41 @@ export default function Settings() {
             ]
         },
         {
+            category: 'Attendance Configuration',
+            description: 'Manage attendance compliance and daily office hour requirements for full-time and part-time employees',
+            icon: <FiCheckCircle className="text-emerald-600" />,
+            settings: [
+                {
+                    key: 'office_hours',
+                    label: 'Office Hours',
+                    description: 'Set the company office start and end times. Full-time daily compliance hours can be auto-calculated from the difference.',
+                    type: 'office-hours'
+                },
+                {
+                    key: 'attendance_compliance_hours',
+                    label: 'Full-Time Accepted Hours',
+                    description: 'Daily minimum accepted hours (attendance + time-off + on-duty) for full-time employees to be marked Compliant for salary calculation (default: auto-calculated from office hours or 9 hours)',
+                    type: 'number',
+                    min: 1,
+                    max: 24,
+                    step: 0.5,
+                    unit: 'hours',
+                    placeholder: '9'
+                },
+                {
+                    key: 'attendance_compliance_hours_part_time',
+                    label: 'Part-Time Accepted Hours',
+                    description: 'Daily minimum accepted hours (attendance + time-off + on-duty) for part-time employees to be marked Compliant for salary calculation (default: 4.5 hours)',
+                    type: 'number',
+                    min: 0.5,
+                    max: 24,
+                    step: 0.5,
+                    unit: 'hours',
+                    placeholder: '4.5'
+                }
+            ]
+        },
+        {
             category: 'Time-Off Configuration',
             description: 'Manage limitations and rules for Time-Off requests',
             icon: <FiClock className="text-purple-600" />,
@@ -168,6 +232,28 @@ export default function Settings() {
                     step: 0.5,
                     unit: 'hours',
                     placeholder: '4'
+                },
+                {
+                    key: 'time_off_past_days_allowed',
+                    label: 'Past Working Days Allowed for Time-Off Application',
+                    description: 'How many past working days employees can select when applying for time-off (0 = only today and future dates; Sundays and holidays excluded)',
+                    type: 'number',
+                    min: 0,
+                    max: 365,
+                    step: 1,
+                    unit: 'days',
+                    placeholder: '0'
+                },
+                {
+                    key: 'allowed_time_off_per_month',
+                    label: 'Allowed Time-Off Per Month',
+                    description: 'Monthly time-off hours allowed to be credited towards daily attendance compliance for salary calculation (default: 2 hours)',
+                    type: 'number',
+                    min: 0,
+                    max: 100,
+                    step: 0.5,
+                    unit: 'hours',
+                    placeholder: '2'
                 }
             ]
         },
@@ -178,14 +264,25 @@ export default function Settings() {
             settings: [
                 {
                     key: 'leave_past_days_allowed',
-                    label: 'Past Days Allowed for Leave Application',
-                    description: 'How many past days employees can select when applying for leave (0 = only today and future dates)',
+                    label: 'Past Working Days Allowed for Leave Application',
+                    description: 'How many past working days employees can select when applying for leave (0 = only today and future dates; Sundays and holidays excluded)',
                     type: 'number',
                     min: 0,
                     max: 365,
                     step: 1,
                     unit: 'days',
                     placeholder: '0'
+                },
+                {
+                    key: 'allowed_leave_per_month',
+                    label: 'Allowed Leave Per Month',
+                    description: 'Monthly paid leave quota allowed for salary calculation and compliance (default: 1 day)',
+                    type: 'number',
+                    min: 0,
+                    max: 31,
+                    step: 0.5,
+                    unit: 'days',
+                    placeholder: '1'
                 }
             ]
         },
@@ -347,10 +444,19 @@ export default function Settings() {
                 headers: { 'x-access-token': token }
             });
             if (response.data && response.data.map) {
+                const map = { ...response.data.map };
+                if (!map.attendance_compliance_hours && map.office_start_time && map.office_end_time) {
+                    map.attendance_compliance_hours = String(calculateHoursBetween(map.office_start_time, map.office_end_time));
+                }
                 setSettings(prev => ({
                     ...prev,
-                    ...response.data.map
+                    ...map
                 }));
+                // Sync all settings into localStorage
+                const existingSettings = JSON.parse(localStorage.getItem('settings') || '{}');
+                const updated = { ...existingSettings, ...map };
+                localStorage.setItem('settings', JSON.stringify(updated));
+                window.dispatchEvent(new Event('settingsLoaded'));
             }
         } catch (err) {
             console.error('Error fetching settings:', err);
@@ -391,7 +497,7 @@ export default function Settings() {
         const configItem = settingsConfig
             .flatMap(c => c.settings)
             .find(s => s.key === key);
-            
+
         if (configItem && configItem.type === 'number') {
             const num = parseFloat(value);
             if (!isNaN(num)) {
@@ -409,22 +515,67 @@ export default function Settings() {
         setSavingKey(key);
         try {
             const token = localStorage.getItem('token');
+
+            // For office-hours, save all three settings (start, end, compliance hours)
+            if (key === 'office_hours') {
+                const startTime = settings.office_start_time || '09:30';
+                const endTime = settings.office_end_time || '18:30';
+                const hours = calculateHoursBetween(startTime, endTime);
+
+                if (hours <= 0) {
+                    toast.error('End time must be after start time.');
+                    setSavingKey(null);
+                    return;
+                }
+                if (hours < 1) {
+                    toast.error('Office hours must be at least 1 hour.');
+                    setSavingKey(null);
+                    return;
+                }
+
+                // Save office start and end time settings
+                const savePromises = [
+                    axios.post(`${API_BASE_URL}/api/settings`, { key: 'office_start_time', value: startTime, is_public: true, category: 'attendance' }, { headers: { 'x-access-token': token } }),
+                    axios.post(`${API_BASE_URL}/api/settings`, { key: 'office_end_time', value: endTime, is_public: true, category: 'attendance' }, { headers: { 'x-access-token': token } })
+                ];
+
+                if (!settings.attendance_compliance_hours) {
+                    savePromises.push(
+                        axios.post(`${API_BASE_URL}/api/settings`, { key: 'attendance_compliance_hours', value: String(hours), is_public: true, category: 'attendance' }, { headers: { 'x-access-token': token } })
+                    );
+                }
+
+                await Promise.all(savePromises);
+
+                // Update localStorage
+                const existingSettings = JSON.parse(localStorage.getItem('settings') || '{}');
+                existingSettings.office_start_time = startTime;
+                existingSettings.office_end_time = endTime;
+                if (!existingSettings.attendance_compliance_hours) {
+                    existingSettings.attendance_compliance_hours = String(hours);
+                }
+                localStorage.setItem('settings', JSON.stringify(existingSettings));
+                window.dispatchEvent(new Event('settingsLoaded'));
+
+                toast.success('Office hours saved successfully');
+                setSavingKey(null);
+                return;
+            }
+
             await axios.post(`${API_BASE_URL}/api/settings`, {
                 key: key,
-                value: value
+                value: String(value),
+                is_public: key.startsWith('module_') || key.startsWith('attendance_') || key.startsWith('office_') || key.startsWith('allowed_') || key === 'application_timezone' || key === 'application_date_format' || key === 'application_time_format',
+                category: key.startsWith('module_') ? 'modules' : (key.startsWith('attendance_') || key.startsWith('office_') ? 'attendance' : undefined)
             }, {
                 headers: { 'x-access-token': token }
             });
 
-            // Instantly update localStorage for critical settings that the frontend hook monitors
-            const criticalKeys = ['application_timezone', 'application_date_format', 'application_time_format', 'google_maps_api_key', 'inactivity_timeout', 'inactivity_warning_duration'];
-            if (criticalKeys.includes(key)) {
-                const existingSettings = JSON.parse(localStorage.getItem('settings') || '{}');
-                existingSettings[key] = value;
-                localStorage.setItem('settings', JSON.stringify(existingSettings));
-                // Dispatch event to notify other components
-                window.dispatchEvent(new Event('settingsLoaded'));
-            }
+            // Always update localStorage and notify all components
+            const existingSettings = JSON.parse(localStorage.getItem('settings') || '{}');
+            existingSettings[key] = String(value);
+            localStorage.setItem('settings', JSON.stringify(existingSettings));
+            window.dispatchEvent(new Event('settingsLoaded'));
 
             toast.success('Setting saved successfully');
         } catch (err) {
@@ -442,19 +593,49 @@ export default function Settings() {
     useEffect(() => {
         const updatePreview = () => {
             try {
-                const tz = settings.application_timezone || 'America/Chicago';
+                const tz = settings.application_timezone || 'Asia/Kolkata';
+                const dateFmt = settings.application_date_format || 'MMM DD, YYYY';
+                const timeFmt = settings.application_time_format || '12h';
                 const now = new Date();
-                const formatted = new Intl.DateTimeFormat('en-US', {
+
+                const parts = new Intl.DateTimeFormat('en-US', {
                     timeZone: tz,
+                    weekday: 'short',
+                    year: 'numeric',
+                    month: 'short',
+                    day: '2-digit',
                     hour: '2-digit',
                     minute: '2-digit',
                     second: '2-digit',
-                    hour12: true,
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric'
-                }).format(now);
-                setCurrentTimePreview(formatted);
+                    hour12: timeFmt !== '24h'
+                }).formatToParts(now);
+
+                const p = {};
+                parts.forEach(part => { p[part.type] = part.value; });
+
+                let dateStr = `${p.weekday}, ${p.month} ${p.day}, ${p.year}`;
+                if (dateFmt === 'DD/MM/YYYY') {
+                    const numMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit' }).format(now);
+                    dateStr = `${p.weekday}, ${p.day}/${numMonth}/${p.year}`;
+                } else if (dateFmt === 'MM/DD/YYYY') {
+                    const numMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit' }).format(now);
+                    dateStr = `${p.weekday}, ${numMonth}/${p.day}/${p.year}`;
+                } else if (dateFmt === 'YYYY-MM-DD') {
+                    const numMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit' }).format(now);
+                    dateStr = `${p.weekday}, ${p.year}-${numMonth}-${p.day}`;
+                } else if (dateFmt === 'DD-MM-YYYY') {
+                    const numMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit' }).format(now);
+                    dateStr = `${p.weekday}, ${p.day}-${numMonth}-${p.year}`;
+                } else if (dateFmt === 'MM-DD-YYYY') {
+                    const numMonth = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: '2-digit' }).format(now);
+                    dateStr = `${p.weekday}, ${numMonth}-${p.day}-${p.year}`;
+                }
+
+                const timeStr = timeFmt === '24h'
+                    ? `${p.hour}:${p.minute}:${p.second}`
+                    : `${p.hour}:${p.minute}:${p.second} ${p.dayPeriod || ''}`.trim();
+
+                setCurrentTimePreview(`${dateStr} • ${timeStr}`);
             } catch (e) {
                 setCurrentTimePreview('Invalid Timezone');
             }
@@ -463,7 +644,7 @@ export default function Settings() {
         updatePreview();
         const interval = setInterval(updatePreview, 1000);
         return () => clearInterval(interval);
-    }, [settings.application_timezone]);
+    }, [settings.application_timezone, settings.application_date_format, settings.application_time_format]);
 
     // Show loading while checking permissions
     if (!permissionChecked) {
@@ -479,54 +660,54 @@ export default function Settings() {
         return null;
     }
 
+    const isAttendanceDisabled = settings.module_attendance_enabled === 'false' || settings.module_attendance_enabled === false;
+    const activeConfigList = settingsConfig.filter(cat => {
+        if (cat.category === 'Attendance Configuration' && isAttendanceDisabled) {
+            return false;
+        }
+        return true;
+    });
+    const safeActiveTab = Math.min(activeTab, Math.max(0, activeConfigList.length - 1));
+
     return (
-        <div className="p-6 max-w-6xl mx-auto">
-            {/* Header */}
-            <div className="flex items-center gap-3 mb-8">
-                <div className="bg-gradient-to-br from-blue-500 to-purple-600 p-3 rounded-xl text-white shadow-lg">
-                    <FiSettings size={28} />
-                </div>
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900">System Settings</h1>
-                    <p className="text-gray-500 text-sm mt-1">Configure global application parameters</p>
-                </div>
-            </div>
+        <div className="p-6 max-w-7xl mx-auto">
+
 
             {/* Grid Layout */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
                 {/* Left Sidebar: Vertical Tabs */}
-                <div className="flex flex-col gap-1 bg-white p-2 rounded-xl border border-gray-200 shadow-sm md:col-span-1">
-                    {settingsConfig.map((category, index) => (
+                <div className="flex flex-col gap-1 bg-white p-2 rounded-xl border border-gray-200 shadow-sm md:col-span-5 lg:col-span-4">
+                    {activeConfigList.map((category, index) => (
                         <button
                             key={index}
                             onClick={() => setActiveTab(index)}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all text-left ${activeTab === index
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all text-left ${safeActiveTab === index
                                 ? 'bg-blue-50 text-blue-600 font-bold'
                                 : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
                                 }`}
                         >
                             <span className="flex-shrink-0">{category.icon}</span>
-                            <span className="truncate">{category.category}</span>
+                            <span className="truncate" title={category.category}>{category.category}</span>
                         </button>
                     ))}
                 </div>
 
                 {/* Right Area: Active Category Card */}
-                <div className="md:col-span-3 relative min-h-[400px]">
+                <div className="md:col-span-7 lg:col-span-8 relative min-h-[400px]">
                     {loading && (
                         <ModernLoader size="container" message="Fetching settings..." fullScreen={false} />
                     )}
-                    {settingsConfig[activeTab] && (
+                    {activeConfigList[safeActiveTab] && (
                         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                             {/* Category Header */}
                             <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-6 py-4 border-b border-gray-200">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-white rounded-lg shadow-sm">
-                                        {settingsConfig[activeTab].icon}
+                                        {activeConfigList[safeActiveTab].icon}
                                     </div>
                                     <div>
-                                        <h2 className="text-lg font-semibold text-gray-800">{settingsConfig[activeTab].category}</h2>
-                                        <p className="text-sm text-gray-500">{settingsConfig[activeTab].description}</p>
+                                        <h2 className="text-lg font-semibold text-gray-800">{activeConfigList[safeActiveTab].category}</h2>
+                                        <p className="text-sm text-gray-500">{activeConfigList[safeActiveTab].description}</p>
                                     </div>
                                 </div>
                             </div>
@@ -548,7 +729,7 @@ export default function Settings() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
-                                        {settingsConfig[activeTab].settings.map((setting, settingIndex) => (
+                                        {activeConfigList[safeActiveTab].settings.map((setting, settingIndex) => (
                                             <tr key={settingIndex} className="hover:bg-gray-50 transition-colors">
                                                 <td className="px-6 py-4">
                                                     <div>
@@ -558,7 +739,47 @@ export default function Settings() {
                                                 </td>
                                                 <td className="px-6 py-4">
                                                     <div className={`flex items-center gap-2 ${setting.type === 'multiselect' ? 'max-w-md' : 'max-w-xs'}`}>
-                                                        {setting.type === 'multiselect' ? (
+                                                        {setting.type === 'office-hours' ? (
+                                                            <div className="flex-1 space-y-3">
+                                                                <div className="flex items-center gap-3">
+                                                                    <div className="flex-1">
+                                                                        <label className="block text-[11px] font-semibold text-gray-500 mb-1 uppercase tracking-wider">Start Time</label>
+                                                                        <input
+                                                                            type="time"
+                                                                            value={settings.office_start_time || '09:30'}
+                                                                            onChange={(e) => handleSettingChange('office_start_time', e.target.value)}
+                                                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm font-medium"
+                                                                        />
+                                                                    </div>
+                                                                    <span className="text-gray-400 font-bold mt-5">→</span>
+                                                                    <div className="flex-1">
+                                                                        <label className="block text-[11px] font-semibold text-gray-500 mb-1 uppercase tracking-wider">End Time</label>
+                                                                        <input
+                                                                            type="time"
+                                                                            value={settings.office_end_time || '18:30'}
+                                                                            onChange={(e) => handleSettingChange('office_end_time', e.target.value)}
+                                                                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm font-medium"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                {(() => {
+                                                                    const hrs = calculateHoursBetween(
+                                                                        settings.office_start_time || '09:30',
+                                                                        settings.office_end_time || '18:30'
+                                                                    );
+                                                                    return (
+                                                                        <div className={`text-xs font-bold px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 ${hrs > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
+                                                                            }`}>
+                                                                            <FiClock size={12} />
+                                                                            {hrs > 0
+                                                                                ? `Approved Office Hours: ${hrs} hour${hrs !== 1 ? 's' : ''}`
+                                                                                : 'End time must be after start time'
+                                                                            }
+                                                                        </div>
+                                                                    );
+                                                                })()}
+                                                            </div>
+                                                        ) : setting.type === 'multiselect' ? (
                                                             <div className="flex-1">
                                                                 <MultiSelectDropdown
                                                                     options={roleOptions}
@@ -646,6 +867,35 @@ export default function Settings() {
                                                                         </div>
                                                                     );
                                                                 })()}
+                                                            </div>
+                                                        ) : setting.type === 'toggle' ? (
+                                                            <div className="flex items-center gap-3">
+                                                                <button
+                                                                    type="button"
+                                                                    role="switch"
+                                                                    aria-checked={settings[setting.key] === 'true' || settings[setting.key] === true}
+                                                                    onClick={() => {
+                                                                        const currentVal = settings[setting.key] === 'true' || settings[setting.key] === true;
+                                                                        const nextVal = currentVal ? 'false' : 'true';
+                                                                        handleSettingChange(setting.key, nextVal);
+                                                                        saveSetting(setting.key, nextVal);
+                                                                    }}
+                                                                    disabled={savingKey === setting.key}
+                                                                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:ring-offset-2 ${(settings[setting.key] === 'true' || settings[setting.key] === true) ? 'bg-purple-600' : 'bg-gray-300'
+                                                                        } ${savingKey === setting.key ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                                                >
+                                                                    <span
+                                                                        aria-hidden="true"
+                                                                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${(settings[setting.key] === 'true' || settings[setting.key] === true) ? 'translate-x-5' : 'translate-x-0'
+                                                                            }`}
+                                                                    />
+                                                                </button>
+                                                                <span className={`text-xs font-bold px-2 py-0.5 rounded ${(settings[setting.key] === 'true' || settings[setting.key] === true)
+                                                                        ? 'text-purple-700 bg-purple-50 border border-purple-200'
+                                                                        : 'text-gray-600 bg-gray-100 border border-gray-200'
+                                                                    }`}>
+                                                                    {(settings[setting.key] === 'true' || settings[setting.key] === true) ? 'Enabled' : 'Disabled'}
+                                                                </span>
                                                             </div>
                                                         ) : (
                                                             <input

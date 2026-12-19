@@ -1,14 +1,46 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { readApkVersion } from '../utils/apkVersionReader';
 import toast from 'react-hot-toast';
 import API_BASE_URL from '../config/api.config';
 import BrandLogo from '../components/BrandLogo';
-import { LuDownload, LuUpload, LuTrash2, LuEye, LuEyeOff, LuSmartphone, LuHistory } from "react-icons/lu";
+import { LuDownload, LuUpload, LuTrash2, LuEye, LuEyeOff, LuSmartphone, LuHistory, LuClock } from "react-icons/lu";
 import { hasAdminPermission } from '../utils/roleUtils';
 import { QRCodeCanvas as QRCode } from 'qrcode.react';
 import { formatInTimezone } from '../utils/timezone.util';
 
+
+const compareVersions = (v1, v2) => {
+    if (!v1 || !v2) return 0;
+    const parseVersion = (v) => {
+        const [versionPart, buildPart] = String(v).trim().split('+');
+        return {
+            version: (versionPart || '0').trim(),
+            build: buildPart ? parseInt(buildPart.trim(), 10) : 0
+        };
+    };
+
+    const parsed1 = parseVersion(v1);
+    const parsed2 = parseVersion(v2);
+
+    const parts1 = parsed1.version.split('.').map(n => parseInt(n, 10) || 0);
+    const parts2 = parsed2.version.split('.').map(n => parseInt(n, 10) || 0);
+
+    const maxLength = Math.max(parts1.length, parts2.length);
+    while (parts1.length < maxLength) parts1.push(0);
+    while (parts2.length < maxLength) parts2.push(0);
+
+    for (let i = 0; i < maxLength; i++) {
+        if (parts1[i] > parts2[i]) return 1;
+        if (parts1[i] < parts2[i]) return -1;
+    }
+
+    if (parsed1.build > parsed2.build) return 1;
+    if (parsed1.build < parsed2.build) return -1;
+
+    return 0;
+};
 
 const ApkDistribution = () => {
     const [latestApk, setLatestApk] = useState(null);
@@ -17,6 +49,8 @@ const ApkDistribution = () => {
     const [isUploading, setIsUploading] = useState(false);
     const [downloadingId, setDownloadingId] = useState(null);
     const [downloadProgress, setDownloadProgress] = useState(0);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     // Tab state for QR code toggle
     const [activeQrTab, setActiveQrTab] = useState('download'); // 'download' | 'web'
@@ -53,8 +87,16 @@ const ApkDistribution = () => {
     const [qrExpiresAt, setQrExpiresAt] = useState(null);
     const [qrCountdown, setQrCountdown] = useState(0);
 
+    const [, setSettingsVersion] = useState(0);
+
     useEffect(() => {
         fetchData();
+    }, []);
+
+    useEffect(() => {
+        const onSettingsLoaded = () => setSettingsVersion(v => v + 1);
+        window.addEventListener('settingsLoaded', onSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', onSettingsLoaded);
     }, []);
 
     // Generate a fresh short-lived QR token whenever 'My Requests' tab is selected
@@ -150,7 +192,8 @@ const ApkDistribution = () => {
                         'x-access-token': token,
                         'Content-Type': 'multipart/form-data'
                     },
-                    timeout: 60000 // 60 second timeout for large APK files
+                    // This uploads the whole APK, so allow time proportional to its size (5s per MB, min 60s)
+                    timeout: Math.max(60000, Math.ceil(fileToUpload.size / (1024 * 1024)) * 5000)
                 });
                 return response;
             } catch (err) {
@@ -182,25 +225,53 @@ const ApkDistribution = () => {
         setVersionAutoDetected(false);
         setParseError(null);
 
-        // Parse APK to extract version
+        // Read the version from the APK in the browser (no upload needed). Only fall back
+        // to uploading it to the server parser if the browser cannot read it.
         setIsParsingApk(true);
 
         try {
-            const response = await parseApkWithRetry(selectedFile);
+            let apkInfo = null;
+            try {
+                const local = await readApkVersion(selectedFile);
+                if (local.versionName) {
+                    apkInfo = { version: local.versionName, versionCode: local.versionCode };
+                }
+            } catch (localErr) {
+                console.warn("Could not read APK version in the browser, falling back to the server:", localErr);
+            }
 
-            if (response.data.success && response.data.version) {
+            if (!apkInfo) {
+                const response = await parseApkWithRetry(selectedFile);
+                if (response.data.success && response.data.version) {
+                    apkInfo = { version: response.data.version, versionCode: response.data.versionCode };
+                }
+            }
+
+            if (apkInfo) {
                 // Combine version and build number (e.g., "1.3.0+7")
-                const fullVersion = response.data.versionCode
-                    ? `${response.data.version}+${response.data.versionCode}`
-                    : response.data.version;
+                const fullVersion = apkInfo.versionCode
+                    ? `${apkInfo.version}+${apkInfo.versionCode}`
+                    : apkInfo.version;
 
                 // Check if this version already exists (check all versions, not just current page)
                 const existingVersion = allVersions.find(apk => apk.version === fullVersion);
+
                 if (existingVersion) {
                     setDuplicateVersionModal({ show: true, version: fullVersion });
                     setVersion('');
                     setVersionAutoDetected(false);
                     // Reset file input
+                    const fileInput = document.getElementById('apkFileInput');
+                    if (fileInput) fileInput.value = '';
+                    setFile(null);
+                } else if (latestApk && compareVersions(fullVersion, latestApk.version) < 0) {
+                    setLowerVersionModal({
+                        show: true,
+                        version: fullVersion,
+                        currentLatest: latestApk.version
+                    });
+                    setVersion('');
+                    setVersionAutoDetected(false);
                     const fileInput = document.getElementById('apkFileInput');
                     if (fileInput) fileInput.value = '';
                     setFile(null);
@@ -329,17 +400,25 @@ const ApkDistribution = () => {
         }
     };
 
-    const handleDelete = async (id) => {
-        if (!window.confirm("Are you sure you want to delete this version?")) return;
+    const handleDelete = (apk) => {
+        setDeleteTarget(apk);
+    };
+
+    const confirmDelete = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
 
         try {
-            await axios.delete(`${API_BASE_URL}/api/apk/${id}`, {
+            await axios.delete(`${API_BASE_URL}/api/apk/${deleteTarget.id}`, {
                 headers: { 'x-access-token': token }
             });
             toast.success("Deleted successfully");
             fetchData();
+            setDeleteTarget(null);
         } catch (err) {
             toast.error("Delete failed");
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -402,12 +481,14 @@ const ApkDistribution = () => {
                 )}
 
                 <div className={token ? "" : "w-full"}>
-                    <div className="flex justify-between items-center mb-6">
-                        <div>
-                            <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Mobile App Distribution</h1>
-                            <p className="text-gray-500 mt-2">Download the latest version of the WorkPulse mobile app.</p>
+                    {!token && (
+                        <div className="flex justify-between items-center mb-6">
+                            <div>
+                                <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Mobile App Distribution</h1>
+                                <p className="text-gray-500 mt-2">Download the latest version of the WorkPulse mobile app.</p>
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
                         {/* Latest Version Card */}
@@ -589,8 +670,9 @@ const ApkDistribution = () => {
                                                 </div>
                                                 <h3 className="font-bold text-white text-lg mb-1">My Requests</h3>
                                                 <div className="flex items-center gap-2 mb-2">
-                                                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${qrCountdown > 60 ? 'bg-green-500/20 text-green-300' : qrCountdown > 30 ? 'bg-yellow-500/20 text-yellow-300' : 'bg-red-500/20 text-red-300'}`}>
-                                                        ⏱ Expires in {Math.floor(qrCountdown / 60)}:{String(qrCountdown % 60).padStart(2, '0')}
+                                                    <span className={`text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${qrCountdown > 60 ? 'bg-green-500/20 text-green-300' : qrCountdown > 30 ? 'bg-yellow-500/20 text-yellow-300' : 'bg-red-500/20 text-red-300'}`}>
+                                                        <LuClock className="w-3.5 h-3.5" />
+                                                        <span>Expires in {Math.floor(qrCountdown / 60)}:{String(qrCountdown % 60).padStart(2, '0')}</span>
                                                     </span>
                                                 </div>
                                                 <p className="text-gray-400 text-xs px-4 mb-3">
@@ -754,6 +836,7 @@ const ApkDistribution = () => {
                                                 <tr className="border-b border-gray-100">
                                                     <th className="pb-4 font-semibold text-gray-500 text-sm pl-4">Version</th>
                                                     <th className="pb-4 font-semibold text-gray-500 text-sm">Date</th>
+                                                    <th className="pb-4 font-semibold text-gray-500 text-sm">Size</th>
                                                     <th className="pb-4 font-semibold text-gray-500 text-sm">Status</th>
                                                     <th className="pb-4 font-semibold text-gray-500 text-sm text-right pr-4">Actions</th>
                                                 </tr>
@@ -764,6 +847,9 @@ const ApkDistribution = () => {
                                                         <td className="py-4 pl-4 font-medium text-gray-900">{apk.version}</td>
                                                         <td className="py-4 text-gray-500 text-sm">
                                                             {formatInTimezone(apk.upload_date)}
+                                                        </td>
+                                                        <td className="py-4 text-gray-500 text-sm whitespace-nowrap">
+                                                            {apk.file_size != null ? `${(apk.file_size / (1024 * 1024)).toFixed(1)} MB` : '—'}
                                                         </td>
                                                         <td className="py-4">
                                                             <span className={`text-xs font-bold px-2 py-1 rounded-full ${apk.is_visible
@@ -801,7 +887,7 @@ const ApkDistribution = () => {
                                                                     )}
                                                                 </button>
                                                                 <button
-                                                                    onClick={() => handleDelete(apk.id)}
+                                                                    onClick={() => handleDelete(apk)}
                                                                     className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                                                                     title="Delete"
                                                                 >
@@ -813,7 +899,7 @@ const ApkDistribution = () => {
                                                 ))}
                                                 {apkList.length === 0 && (
                                                     <tr>
-                                                        <td colSpan="4" className="py-8 text-center text-gray-500">
+                                                        <td colSpan="5" className="py-8 text-center text-gray-500">
                                                             No history available.
                                                         </td>
                                                     </tr>
@@ -980,6 +1066,47 @@ const ApkDistribution = () => {
                                 className="w-full bg-gray-900 text-white py-3 px-6 rounded-xl font-semibold hover:bg-black transition-colors"
                             >
                                 Got it
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirmation Modal */}
+            {deleteTarget && (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl border border-slate-100">
+                        <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center mx-auto mb-5 text-rose-600 shadow-sm">
+                            <LuTrash2 size={28} />
+                        </div>
+                        <h3 className="text-xl font-black text-slate-900 text-center mb-2">Delete APK Version?</h3>
+                        <p className="text-sm text-slate-500 text-center leading-relaxed mb-6">
+                            Are you sure you want to delete APK <strong className="text-slate-800">{deleteTarget.version_name || deleteTarget.file_name}</strong>?
+                            This action cannot be undone and will remove the file from distribution.
+                        </p>
+                        <div className="flex gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deleting}
+                                className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmDelete}
+                                disabled={deleting}
+                                className="flex-1 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-sm transition shadow-lg shadow-rose-600/20 flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                                {deleting ? (
+                                    <>
+                                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                        Deleting...
+                                    </>
+                                ) : (
+                                    'Yes, Delete'
+                                )}
                             </button>
                         </div>
                     </div>

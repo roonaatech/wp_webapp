@@ -2,12 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import toast from 'react-hot-toast';
-import { LuArrowLeft, LuFileText, LuUser, LuMapPin, LuBuilding2, LuGraduationCap, LuFileUp, LuCheck, LuInfo, LuDownload, LuMail, LuCalendar, LuCamera } from "react-icons/lu";
+import { LuArrowLeft, LuFileText, LuUser, LuMapPin, LuBuilding2, LuGraduationCap, LuFileUp, LuCheck, LuInfo, LuDownload, LuMail, LuCalendar, LuCamera, LuTrash2, LuSmartphone, LuRefreshCw, LuX, LuHouse, LuBriefcase, LuClock } from "react-icons/lu";
 import API_BASE_URL from '../config/api.config';
-import { canManageOnboarding } from '../utils/roleUtils';
-import { formatDateOnly, getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate, parseAppTimezone, getCurrentInAppTimezone } from '../utils/timezone.util';
-import * as faceapi from '@vladmandic/face-api';
-
+import { canManageOnboarding, isAdminOrAbove, getHierarchyLevel, isSuperAdmin } from '../utils/roleUtils';
+import { formatDateOnly, formatInTimezone, getDateInputPlaceholder, isoToDisplayDate, autoFormatDateInput, validatePartialDateInput, validateAndParseDate, parseAppTimezone, getCurrentInAppTimezone } from '../utils/timezone.util';
+import { usePageHeader } from '../context/PageHeaderContext';
 
 
 const calculateExperience = (dateOfJoining) => {
@@ -57,40 +56,107 @@ const calculateExperience = (dateOfJoining) => {
     }
 };
 
+const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAY_SHORT_MAP = {
+    'monday': 'M',
+    'tuesday': 'Tu',
+    'wednesday': 'W',
+    'thursday': 'Th',
+    'friday': 'F',
+    'saturday': 'Sa',
+    'sunday': 'Su',
+    'mon': 'M',
+    'tue': 'Tu',
+    'wed': 'W',
+    'thu': 'Th',
+    'fri': 'F',
+    'sat': 'Sa',
+    'sun': 'Su',
+    'm': 'M',
+    'tu': 'Tu',
+    'w': 'W',
+    'th': 'Th',
+    'f': 'F',
+    'sa': 'Sa',
+    'su': 'Su'
+};
+
+const formatHybridDays = (days) => {
+    if (!days) return '';
+    let arr = days;
+    if (typeof arr === 'string') {
+        try { arr = JSON.parse(arr); } catch { arr = []; }
+    }
+    if (!Array.isArray(arr) || arr.length === 0) return '';
+    const sorted = [...arr].sort((a, b) => {
+        const idxA = DAY_ORDER.findIndex(d => d.toLowerCase() === String(a).toLowerCase());
+        const idxB = DAY_ORDER.findIndex(d => d.toLowerCase() === String(b).toLowerCase());
+        return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+    });
+    return sorted.map(d => DAY_SHORT_MAP[String(d).toLowerCase()] || d).join(', ');
+};
+
 const ViewEmployeeProfile = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const [employee, setEmployee] = useState(null);
     const [loading, setLoading] = useState(true);
     const [roles, setRoles] = useState([]);
+    const { setCustomHeader, setHeaderInfo } = usePageHeader();
+    const updateHeader = setCustomHeader || setHeaderInfo;
+
+    useEffect(() => {
+        if (employee && employee.firstname && typeof updateHeader === 'function') {
+            const roleObj = roles.find(r => r.id === employee.role);
+            const roleName = roleObj ? roleObj.display_name : 'Staff';
+            updateHeader({
+                title: `${employee.firstname} ${employee.lastname}`,
+                subtitle: `${roleName} • ${employee.email || 'Employee Profile'}`
+            });
+        }
+    }, [employee, roles, updateHeader]);
     const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
     const [managers, setManagers] = useState([]);
-    const [approvalForm, setApprovalForm] = useState({ email: '', role: '', approving_manager_id: '', abis_access: false, date_of_joining: '' });
+    const [approvalForm, setApprovalForm] = useState({
+        email: '',
+        role: '',
+        approving_manager_id: '',
+        abis_access: false,
+        date_of_joining: '',
+        allocate_leaves: true,
+        casual_leave_days: 6,
+        sick_leave_days: 6,
+        work_mode: 'Office',
+        hybrid_office_days: [],
+        employment_type: 'Full-time'
+    });
     const [approvalErrors, setApprovalErrors] = useState({});
     const [approving, setApproving] = useState(false);
     const [isLightboxOpen, setIsLightboxOpen] = useState(false);
     const [lightboxImage, setLightboxImage] = useState('');
     const [resendingEmail, setResendingEmail] = useState(false);
+    const [resettingDevice, setResettingDevice] = useState(false);
+    const [showResetConfirm, setShowResetConfirm] = useState(false);
     const [dojDisplay, setDojDisplay] = useState('');
     const dojPickerRef = useRef(null);
-    const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
-    const [modelsLoaded, setModelsLoaded] = useState(false);
-    const [registeringFace, setRegisteringFace] = useState(false);
-    const [faceDetected, setFaceDetected] = useState(false);
-    const faceVideoRef = useRef(null);
-    const faceStreamRef = useRef(null);
-    const faceDetectIntervalRef = useRef(null);
 
-    // Guided multi-profile face registration states
-    const [registrationStep, setRegistrationStep] = useState('FRONT'); // 'FRONT' | 'LEFT' | 'RIGHT' | 'CONFIRM'
-    const registrationStepRef = useRef('FRONT');
-    const [frontProfileSnap, setFrontProfileSnap] = useState(null);
-    const [leftProfileSnap, setLeftProfileSnap] = useState(null);
-    const [rightProfileSnap, setRightProfileSnap] = useState(null);
+    const [systemSettings, setSystemSettings] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('settings') || '{}');
+        } catch {
+            return {};
+        }
+    });
 
-    const frontDescriptorRef = useRef(null);
-    const leftDescriptorRef = useRef(null);
-    const rightDescriptorRef = useRef(null);
+    useEffect(() => {
+        const handleSettingsLoaded = () => {
+            try {
+                setSystemSettings(JSON.parse(localStorage.getItem('settings') || '{}'));
+            } catch { }
+        };
+        window.addEventListener('settingsLoaded', handleSettingsLoaded);
+        return () => window.removeEventListener('settingsLoaded', handleSettingsLoaded);
+    }, []);
 
     useEffect(() => {
         fetchEmployeeProfile();
@@ -104,13 +170,25 @@ const ViewEmployeeProfile = () => {
             const response = await axios.get(`${API_BASE_URL}/api/onboarding/employee/${id}`, {
                 headers: { 'x-access-token': token }
             });
+            let days = response.data.hybrid_office_days;
+            if (typeof days === 'string') {
+                try { days = JSON.parse(days); } catch { days = []; }
+            }
+            if (!Array.isArray(days)) days = [];
+
             setEmployee(response.data);
             setApprovalForm({
                 email: '',
                 role: response.data.role || '',
                 approving_manager_id: response.data.approving_manager_id || '',
                 abis_access: response.data.abis_access || false,
-                date_of_joining: response.data.profile_info?.date_of_joining || ''
+                work_mode: response.data.work_mode === 'Regular' ? 'Office' : (response.data.work_mode || 'Office'),
+                hybrid_office_days: days,
+                employment_type: response.data.employment_type || 'Full-time',
+                date_of_joining: response.data.profile_info?.date_of_joining || '',
+                allocate_leaves: true,
+                casual_leave_days: 6,
+                sick_leave_days: 6
             });
         } catch (err) {
             console.error('Error fetching employee profile:', err);
@@ -143,6 +221,27 @@ const ViewEmployeeProfile = () => {
         } else {
             setApprovalForm(prev => ({ ...prev, date_of_joining: '' }));
             setApprovalErrors(prev => { const u = { ...prev }; delete u.date_of_joining; return u; });
+        }
+    };
+
+    const handleResetDevice = async () => {
+        setResettingDevice(true);
+        setShowResetConfirm(false);
+        try {
+            const token = localStorage.getItem('token');
+            const res = await axios.post(`${API_BASE_URL}/api/admin/reset-employee-device/${employee.staffid}`, {
+                reason: 'Reset by Level 0 Admin from staff profile'
+            }, {
+                headers: { 'x-access-token': token }
+            });
+
+            toast.success(res.data.message || 'Device binding reset successfully!');
+            fetchEmployeeProfile();
+        } catch (err) {
+            console.error('Error resetting employee device:', err);
+            toast.error(err.response?.data?.message || 'Failed to reset device binding.');
+        } finally {
+            setResettingDevice(false);
         }
     };
 
@@ -217,6 +316,10 @@ const ViewEmployeeProfile = () => {
             setApprovalErrors(prev => ({ ...prev, date_of_joining: 'Date of joining is required.' }));
             return;
         }
+        if (approvalForm.work_mode === 'Hybrid' && (!approvalForm.hybrid_office_days || approvalForm.hybrid_office_days.length === 0)) {
+            setApprovalErrors(prev => ({ ...prev, hybrid_office_days: 'Please select at least one in-office day for Hybrid work mode.' }));
+            return;
+        }
 
         setApproving(true);
         const token = localStorage.getItem('token');
@@ -228,7 +331,13 @@ const ViewEmployeeProfile = () => {
                     role: approvalForm.role,
                     approving_manager_id: approvalForm.approving_manager_id || null,
                     abis_access: approvalForm.abis_access,
-                    date_of_joining: approvalForm.date_of_joining
+                    date_of_joining: approvalForm.date_of_joining,
+                    allocate_leaves: approvalForm.allocate_leaves,
+                    casual_leave_days: approvalForm.allocate_leaves ? parseInt(approvalForm.casual_leave_days || 6) : 0,
+                    sick_leave_days: approvalForm.allocate_leaves ? parseInt(approvalForm.sick_leave_days || 6) : 0,
+                    work_mode: approvalForm.work_mode || 'Office',
+                    hybrid_office_days: approvalForm.work_mode === 'Hybrid' ? (approvalForm.hybrid_office_days || []) : null,
+                    employment_type: approvalForm.employment_type || 'Full-time'
                 },
                 {
                     headers: { 'x-access-token': token }
@@ -266,196 +375,6 @@ const ViewEmployeeProfile = () => {
         }
     };
 
-    // Load Face API Models
-    const loadFaceModels = async () => {
-        if (modelsLoaded) return true;
-        try {
-            await faceapi.nets.ssdMobilenetv1.loadFromUri('/models');
-            await faceapi.nets.faceLandmark68Net.loadFromUri('/models');
-            await faceapi.nets.faceRecognitionNet.loadFromUri('/models');
-            setModelsLoaded(true);
-            return true;
-        } catch (err) {
-            console.log('Failed loading local models, trying CDN...', err);
-            try {
-                const CDN_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-                await faceapi.nets.ssdMobilenetv1.loadFromUri(CDN_URL);
-                await faceapi.nets.faceLandmark68Net.loadFromUri(CDN_URL);
-                await faceapi.nets.faceRecognitionNet.loadFromUri(CDN_URL);
-                setModelsLoaded(true);
-                return true;
-            } catch (cdnErr) {
-                console.error('All model loading attempts failed:', cdnErr);
-                toast.error('Face Identification Model Loading Failed.');
-                return false;
-            }
-        }
-    };
-
-    const calculateYawRatio = (landmarks) => {
-        if (!landmarks) return 1.0;
-        try {
-            const jaw = landmarks.getJawOutline();
-            const nose = landmarks.getNose();
-            if (!jaw || jaw.length < 15 || !nose || nose.length < 4) return 1.0;
-            const noseTip = nose[3];
-            const leftCheek = jaw[2];
-            const rightCheek = jaw[14];
-            const dist = (pt1, pt2) => Math.hypot(pt1.x - pt2.x, pt1.y - pt2.y);
-            const distLeft = dist(noseTip, leftCheek);
-            const distRight = dist(noseTip, rightCheek);
-            if (distRight === 0) return 1.0;
-            return distLeft / distRight;
-        } catch {
-            return 1.0;
-        }
-    };
-
-    const captureRegistrationSnapshot = () => {
-        const video = faceVideoRef.current;
-        if (!video) return null;
-        const vW = video.videoWidth || 640;
-        const vH = video.videoHeight || 480;
-        const dW = video.clientWidth || vW;
-        const dH = video.clientHeight || vH;
-        const scale = Math.max(dW / vW, dH / vH);
-        const vD = Math.min(160 / scale, vW, vH);
-        const sx = Math.max(0, (vW - vD) / 2);
-        const sy = Math.max(0, (vH - vD) / 2);
-        const canvas = document.createElement('canvas');
-        canvas.width = 300;
-        canvas.height = 300;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, sx, sy, vD, vD, 0, 0, 300, 300);
-        return canvas.toDataURL('image/jpeg', 0.85);
-    };
-
-    const startFaceCamera = async () => {
-        try {
-            const hasModels = await loadFaceModels();
-            if (!hasModels) return;
-
-            // Reset registration steps on camera start
-            setRegistrationStep('FRONT');
-            registrationStepRef.current = 'FRONT';
-            setFrontProfileSnap(null);
-            setLeftProfileSnap(null);
-            setRightProfileSnap(null);
-            frontDescriptorRef.current = null;
-            leftDescriptorRef.current = null;
-            rightDescriptorRef.current = null;
-
-            const stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { width: 640, height: 480, facingMode: "user" } 
-            });
-            if (faceVideoRef.current) {
-                faceVideoRef.current.srcObject = stream;
-            }
-            faceStreamRef.current = stream;
-
-            faceDetectIntervalRef.current = setInterval(async () => {
-                if (faceVideoRef.current && faceapi.nets.ssdMobilenetv1.params) {
-                    try {
-                        const detection = await faceapi.detectSingleFace(
-                            faceVideoRef.current, 
-                            new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })
-                        ).withFaceLandmarks().withFaceDescriptor();
-
-                        if (!detection) {
-                            setFaceDetected(false);
-                            return;
-                        }
-                        setFaceDetected(true);
-
-                        if (registrationStepRef.current === 'CONFIRM') return;
-
-                        const yawRatio = calculateYawRatio(detection.landmarks);
-
-                        if (registrationStepRef.current === 'FRONT') {
-                            if (yawRatio >= 0.85 && yawRatio <= 1.15) {
-                                const snap = captureRegistrationSnapshot();
-                                frontDescriptorRef.current = Array.from(detection.descriptor);
-                                setFrontProfileSnap(snap);
-                                registrationStepRef.current = 'LEFT';
-                                setRegistrationStep('LEFT');
-                                toast.success("Front profile captured! Now turn your head LEFT.", { id: 'admin-reg-front' });
-                            }
-                        } else if (registrationStepRef.current === 'LEFT') {
-                            if (yawRatio < 0.65) {
-                                const snap = captureRegistrationSnapshot();
-                                leftDescriptorRef.current = Array.from(detection.descriptor);
-                                setLeftProfileSnap(snap);
-                                registrationStepRef.current = 'RIGHT';
-                                setRegistrationStep('RIGHT');
-                                toast.success("Left profile captured! Now turn your head RIGHT.", { id: 'admin-reg-left' });
-                            }
-                        } else if (registrationStepRef.current === 'RIGHT') {
-                            if (yawRatio > 1.50) {
-                                const snap = captureRegistrationSnapshot();
-                                rightDescriptorRef.current = Array.from(detection.descriptor);
-                                setRightProfileSnap(snap);
-                                registrationStepRef.current = 'CONFIRM';
-                                setRegistrationStep('CONFIRM');
-                                stopFaceCamera(); // stop camera feed, user is in confirm screen
-                                toast.success("Right profile captured! Review profiles and submit.", { id: 'admin-reg-right' });
-                            }
-                        }
-                    } catch (err) {
-                        console.error("Error in registration loop:", err);
-                    }
-                }
-            }, 250);
-        } catch (err) {
-            console.error("Error accessing webcam:", err);
-            toast.error("Webcam access denied or unavailable.");
-        }
-    };
-
-    const stopFaceCamera = () => {
-        if (faceDetectIntervalRef.current) {
-            clearInterval(faceDetectIntervalRef.current);
-            faceDetectIntervalRef.current = null;
-        }
-        if (faceStreamRef.current) {
-            faceStreamRef.current.getTracks().forEach(track => track.stop());
-            faceStreamRef.current = null;
-        }
-        if (faceVideoRef.current) {
-            faceVideoRef.current.srcObject = null;
-        }
-        setFaceDetected(false);
-    };
-
-    const handleRegisterFace = async () => {
-        if (!frontDescriptorRef.current || !leftDescriptorRef.current || !rightDescriptorRef.current) {
-            toast.error("Multi-angle facial registration is incomplete. Please repeat the steps.");
-            return;
-        }
-        setRegisteringFace(true);
-
-        try {
-            const token = localStorage.getItem('token');
-            const response = await axios.post(`${API_BASE_URL}/api/admin/users/${id}/register-face`, {
-                faceDescriptor: frontDescriptorRef.current,
-                faceDescriptorLeft: leftDescriptorRef.current,
-                faceDescriptorRight: rightDescriptorRef.current,
-                profileImage: frontProfileSnap
-            }, {
-                headers: { 'x-access-token': token }
-            });
-
-            toast.success(response.data.message || 'Face registered successfully!');
-            setIsFaceModalOpen(false);
-            stopFaceCamera();
-            fetchEmployeeProfile(); // Reload profile details
-        } catch (err) {
-            console.error('Error registering face:', err);
-            toast.error(err.response?.data?.message || 'Failed to register face.');
-        } finally {
-            setRegisteringFace(false);
-        }
-    };
-
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
@@ -489,6 +408,8 @@ const ViewEmployeeProfile = () => {
     const isUpdateRequired = (missingGender || missingManager || missingEmail || missingDob || missingDeclaration) &&
         profile.onboarding_status !== 'Pending_HR_Approval';
 
+    const effectiveProfileImage = profile.image_path || (employee.documents || []).find(d => d.document_type === 'photo')?.file_path;
+
     const getProfileCompletion = () => {
         if (!employee) return 0;
         const prof = employee.profile_info || {};
@@ -497,7 +418,7 @@ const ViewEmployeeProfile = () => {
             !!employee.lastname,
             !!employee.email,
             !!employee.gender,
-            !!prof.image_path,
+            !!(prof.image_path || (employee.documents || []).find(d => d.document_type === 'photo')?.file_path),
             !!prof.date_of_birth,
             !!prof.birthplace,
             !!prof.blood_group,
@@ -525,6 +446,21 @@ const ViewEmployeeProfile = () => {
     const canEdit = userRoleObj
         ? userRoleObj.can_manage_onboarding == true
         : canManageOnboarding(currentUser.role);
+
+    const currentUserRoleLevel = userRoleObj ? userRoleObj.hierarchy_level : getHierarchyLevel(currentUser.role);
+    const targetUserRoleLevel = roleObj ? roleObj.hierarchy_level : getHierarchyLevel(employee.role);
+    const isUserSuperAdmin = isSuperAdmin(currentUser.role) || currentUserRoleLevel === 0;
+
+    const currentUserId = parseInt(currentUser.staffid || currentUser.id);
+    const isSubordinate = employee.approving_manager_id && parseInt(employee.approving_manager_id) === currentUserId;
+    const canManageUsersPerm = userRoleObj ? userRoleObj.can_manage_users : null;
+    const isHigherTarget = targetUserRoleLevel !== undefined && currentUserRoleLevel !== undefined && targetUserRoleLevel < currentUserRoleLevel;
+    const canEditProfile = canEdit || (
+        !isHigherTarget && (
+            canManageUsersPerm === 'all' ||
+            (canManageUsersPerm === 'subordinates' && isSubordinate)
+        )
+    );
 
     // Checklist documents mapping
     const checklistDocs = [
@@ -555,13 +491,13 @@ const ViewEmployeeProfile = () => {
             <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8">
                 <div className="flex items-center gap-5">
                     <div className="relative w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-sm">
-                        {profile.image_path ? (
+                        {effectiveProfileImage ? (
                             <img
-                                src={`${API_BASE_URL}/${profile.image_path.replace(/\\/g, '/')}`}
+                                src={`${API_BASE_URL}/${effectiveProfileImage.replace(/\\/g, '/')}`}
                                 alt={`${employee.firstname} ${employee.lastname}`}
                                 className="w-full h-full object-cover rounded-2xl cursor-zoom-in hover:brightness-95 transition duration-200"
                                 onClick={() => {
-                                    setLightboxImage(`${API_BASE_URL}/${profile.image_path.replace(/\\/g, '/')}`);
+                                    setLightboxImage(`${API_BASE_URL}/${effectiveProfileImage.replace(/\\/g, '/')}`);
                                     setIsLightboxOpen(true);
                                 }}
                             />
@@ -572,37 +508,54 @@ const ViewEmployeeProfile = () => {
                         )}
                     </div>
 
-                    {/* Registered Face ID image (kept separate from the profile photo) */}
-                    {employee.face_image_path && (
-                        <div className="flex flex-col items-center gap-1">
-                            <div className="relative w-16 h-16 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center shadow-sm overflow-hidden">
-                                <img
-                                    src={`${API_BASE_URL}/${employee.face_image_path.replace(/\\/g, '/')}`}
-                                    alt={`${employee.firstname} ${employee.lastname} Face ID`}
-                                    className="w-full h-full object-cover rounded-2xl cursor-zoom-in hover:brightness-95 transition duration-200"
-                                    onClick={() => {
-                                        setLightboxImage(`${API_BASE_URL}/${employee.face_image_path.replace(/\\/g, '/')}`);
-                                        setIsLightboxOpen(true);
-                                    }}
-                                />
-                            </div>
-                            <span className="text-[10px] font-bold text-sky-600 uppercase tracking-wide flex items-center gap-1">
-                                <LuCamera size={11} /> Face ID
-                            </span>
-                        </div>
-                    )}
-
                     <div>
                         <div className="flex items-center gap-2.5 flex-wrap">
                             <h1 className="text-2xl font-black text-[#1e1b4b]">{employee.firstname} {employee.lastname}</h1>
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${employee.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'}`}>
                                 {employee.active ? 'Active' : 'Inactive'}
                             </span>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                employee.employment_type === 'Part-time'
+                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}>
+                                <LuClock className="w-3 h-3" />
+                                {employee.employment_type === 'Part-time' ? 'Part Time' : 'Full Time'}
+                            </span>
                             {employee.abis_access && (
                                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
                                     ABIS Enabled
                                 </span>
                             )}
+                            {(() => {
+                                const mode = (employee.work_mode === 'Regular' ? 'Office' : employee.work_mode) || 'Office';
+                                let days = employee.hybrid_office_days;
+                                if (typeof days === 'string') {
+                                    try { days = JSON.parse(days); } catch { days = []; }
+                                }
+                                if (!Array.isArray(days)) days = [];
+
+                                if (mode === 'Work from home') {
+                                    return (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-100" title="Work from home">
+                                            <LuHouse className="w-3 h-3" /> WFH
+                                        </span>
+                                    );
+                                }
+                                if (mode === 'Hybrid') {
+                                    const shortDays = formatHybridDays(days);
+                                    return (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-100" title={days.length > 0 ? `Office: ${days.join(', ')}` : ''}>
+                                            <LuBriefcase className="w-3 h-3" /> Hybrid {shortDays ? `(${shortDays})` : ''}
+                                        </span>
+                                    );
+                                }
+                                return (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                        <LuBuilding2 className="w-3 h-3" /> Office
+                                    </span>
+                                );
+                            })()}
                         </div>
                         <p className="text-slate-500 font-medium text-sm mt-1">
                             {roleName} • {employee.email}
@@ -614,23 +567,23 @@ const ViewEmployeeProfile = () => {
                             <div className="w-32 bg-slate-100 rounded-full h-2 overflow-hidden shadow-inner border border-slate-200/50">
                                 <div
                                     className={`h-full rounded-full transition-all duration-700 ease-out ${getProfileCompletion() === 100
-                                            ? 'bg-emerald-500'
-                                            : getProfileCompletion() >= 75
-                                                ? 'bg-indigo-600'
-                                                : getProfileCompletion() >= 40
-                                                    ? 'bg-amber-500'
-                                                    : 'bg-rose-500'
+                                        ? 'bg-emerald-500'
+                                        : getProfileCompletion() >= 75
+                                            ? 'bg-indigo-600'
+                                            : getProfileCompletion() >= 40
+                                                ? 'bg-amber-500'
+                                                : 'bg-rose-500'
                                         }`}
                                     style={{ width: `${getProfileCompletion()}%` }}
                                 ></div>
                             </div>
                             <span className={`text-xs font-black tracking-tight ${getProfileCompletion() === 100
-                                    ? 'text-emerald-600'
-                                    : getProfileCompletion() >= 75
-                                        ? 'text-indigo-600'
-                                        : getProfileCompletion() >= 40
-                                            ? 'text-amber-600'
-                                            : 'text-rose-600'
+                                ? 'text-emerald-600'
+                                : getProfileCompletion() >= 75
+                                    ? 'text-indigo-600'
+                                    : getProfileCompletion() >= 40
+                                        ? 'text-amber-600'
+                                        : 'text-rose-600'
                                 }`}>
                                 {getProfileCompletion()}% Completed
                             </span>
@@ -688,19 +641,7 @@ const ViewEmployeeProfile = () => {
                             )}
                         </button>
                     )}
-                    {canEdit && (
-                        <button
-                            onClick={() => {
-                                setIsFaceModalOpen(true);
-                                startFaceCamera();
-                            }}
-                            className="flex-1 md:flex-none px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl transition text-sm shadow-sm flex items-center justify-center gap-1.5"
-                        >
-                            <LuCamera size={16} />
-                            {employee.face_image_path ? 'Update Face ID' : 'Register Face ID'}
-                        </button>
-                    )}
-                    {canEdit && (
+                    {canEditProfile && (
                         <button
                             onClick={() => navigate(`/onboard/${id}`)}
                             className="flex-1 md:flex-none px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition text-sm shadow-sm"
@@ -931,6 +872,103 @@ const ViewEmployeeProfile = () => {
                                 </div>
                             )}
                         </div>
+
+                        {/* Registered Mobile Device */}
+                        {isUserSuperAdmin && (
+                            <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-5">
+                                    <h2 className="text-base font-bold text-[#1e1b4b] flex items-center gap-2">
+                                        <span className="text-indigo-600"><LuSmartphone /></span> Registered Mobile Device
+                                    </h2>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                        Super Admin Only
+                                    </span>
+                                </div>
+
+                                {!employee.bound_device ? (
+                                    <div className="text-center py-6 text-slate-400 text-sm">
+                                        No registered mobile device bound to this profile (Device will be registered automatically upon employee's first mobile attendance).
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto border border-slate-100 rounded-2xl">
+                                        <table className="min-w-full divide-y divide-slate-100 text-sm">
+                                            <thead className="bg-slate-50">
+                                                <tr>
+                                                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Device Model / Platform</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Fingerprint UUID</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Network IP</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                                                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Binding Timeline</th>
+                                                    <th className="px-4 py-3 text-right text-xs font-bold text-slate-500 uppercase tracking-wider">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100 font-semibold text-slate-700">
+                                                <tr className="hover:bg-slate-50/50">
+                                                    <td className="px-4 py-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"></span>
+                                                            <span className="font-bold text-slate-800">{employee.bound_device.device_name || 'Mobile Device'}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <span className="font-mono text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 select-all font-semibold">
+                                                            {employee.bound_device.device_id}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-xs text-slate-600">
+                                                        {employee.bound_device.ip_address || '—'}
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                            <LuCheck size={12} /> Active Binding
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-xs text-slate-600 space-y-0.5">
+                                                        <div>
+                                                            <span className="text-[10px] text-slate-400 font-bold uppercase mr-1">Bound:</span>
+                                                            {employee.bound_device.first_bound_at ? formatDateOnly(employee.bound_device.first_bound_at) : '—'}
+                                                        </div>
+                                                        <div>
+                                                            <span className="text-[10px] text-slate-400 font-bold uppercase mr-1">Active:</span>
+                                                            {employee.bound_device.last_active_at ? formatInTimezone(employee.bound_device.last_active_at) : '—'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right">
+                                                        {showResetConfirm ? (
+                                                            <div className="flex items-center justify-end gap-2">
+                                                                <span className="text-[11px] text-rose-600 font-semibold">Reset device binding?</span>
+                                                                <button
+                                                                    onClick={handleResetDevice}
+                                                                    disabled={resettingDevice}
+                                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors disabled:opacity-50"
+                                                                >
+                                                                    {resettingDevice ? 'Resetting...' : 'Yes, Reset'}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => setShowResetConfirm(false)}
+                                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition-colors"
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <button
+                                                                onClick={() => setShowResetConfirm(true)}
+                                                                disabled={resettingDevice}
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition-colors disabled:opacity-50"
+                                                            >
+                                                                <LuRefreshCw className={`w-3.5 h-3.5 ${resettingDevice ? 'animate-spin' : ''}`} />
+                                                                {resettingDevice ? 'Resetting...' : 'Reset Device'}
+                                                            </button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -1039,7 +1077,7 @@ const ViewEmployeeProfile = () => {
                                 <div className="col-span-2">
                                     <p className="text-[10px] text-slate-400 font-bold uppercase">Signing Date</p>
                                     <p className="font-bold text-slate-700 mt-0.5">
-                                        {profile.signature_date ? new Date(profile.signature_date).toLocaleString() : '—'}
+                                        {profile.signature_date ? formatInTimezone(profile.signature_date) : '—'}
                                     </p>
                                 </div>
                             </div>
@@ -1062,6 +1100,7 @@ const ViewEmployeeProfile = () => {
                             )}
                         </div>
                     </div>
+
                 </div>
             </div>
 
@@ -1167,17 +1206,234 @@ const ViewEmployeeProfile = () => {
                                 {approvalErrors.date_of_joining && <p className="text-xs text-rose-500 mt-1 font-bold">{approvalErrors.date_of_joining}</p>}
                             </div>
 
-                            <div className="flex items-center gap-3 py-2">
-                                <input
-                                    type="checkbox"
-                                    id="abis_access"
-                                    checked={approvalForm.abis_access}
-                                    onChange={(e) => setApprovalForm(prev => ({ ...prev, abis_access: e.target.checked }))}
-                                    className="w-4 h-4 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500"
-                                />
-                                <label htmlFor="abis_access" className="text-sm font-semibold text-slate-700 select-none cursor-pointer">
-                                    Enable ABIS Access
+                            {/* Work Mode Selection */}
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                                    Work Mode <span className="text-rose-500">*</span>
                                 </label>
+                                <div className="grid grid-cols-3 gap-2.5">
+                                    {[
+                                        { value: 'Office', label: 'Office', icon: <LuBuilding2 className="w-4 h-4" /> },
+                                        { value: 'Work from home', label: 'Work from home', icon: <LuHouse className="w-4 h-4" /> },
+                                        { value: 'Hybrid', label: 'Hybrid', icon: <LuBriefcase className="w-4 h-4" /> }
+                                    ].map((mode) => {
+                                        const currentMode = (approvalForm.work_mode === 'Regular' ? 'Office' : approvalForm.work_mode) || 'Office';
+                                        const isSelected = currentMode === mode.value;
+                                        return (
+                                            <button
+                                                key={mode.value}
+                                                type="button"
+                                                onClick={() => setApprovalForm(prev => ({ ...prev, work_mode: mode.value }))}
+                                                className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all ${
+                                                    isSelected
+                                                        ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950 font-bold shadow-sm ring-1 ring-indigo-500/30'
+                                                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                <div className={`p-1.5 rounded-lg mb-1 ${isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'}`}>
+                                                    {mode.icon}
+                                                </div>
+                                                <span className="text-[11px] leading-tight font-bold">{mode.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Hybrid In-Office Days Multi-Select */}
+                            {approvalForm.work_mode === 'Hybrid' && (
+                                <div className="bg-indigo-50/40 border border-indigo-100 rounded-xl p-3.5 space-y-2.5">
+                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <div>
+                                            <label className="block text-xs font-black text-indigo-950 uppercase tracking-wider">
+                                                In-Office Days (Monday to Saturday) <span className="text-rose-500">*</span>
+                                            </label>
+                                            <p className="text-[10px] text-slate-400">
+                                                Scheduled office days. Hybrid employees can punch WFH remotely with GPS or scan QR badge in the office.
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-1 text-[11px]">
+                                            <button
+                                                type="button"
+                                                onClick={() => setApprovalForm(prev => ({ ...prev, hybrid_office_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] }))}
+                                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                            >
+                                                Mon-Fri
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setApprovalForm(prev => ({ ...prev, hybrid_office_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] }))}
+                                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                            >
+                                                Mon-Sat
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setApprovalForm(prev => ({ ...prev, hybrid_office_days: [] }))}
+                                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                                            >
+                                                Clear
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day) => {
+                                            const isSelected = (approvalForm.hybrid_office_days || []).includes(day);
+                                            return (
+                                                <button
+                                                    key={day}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setApprovalForm(prev => {
+                                                            const current = prev.hybrid_office_days || [];
+                                                            const next = current.includes(day)
+                                                                ? current.filter(d => d !== day)
+                                                                : [...current, day];
+                                                            return { ...prev, hybrid_office_days: next };
+                                                        });
+                                                    }}
+                                                    className={`px-1.5 py-1.5 rounded-lg text-xs font-bold border transition-all flex flex-col items-center justify-center ${
+                                                        isSelected
+                                                            ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                                                            : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300'
+                                                    }`}
+                                                >
+                                                    <span>{day.slice(0, 3)}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    {approvalErrors.hybrid_office_days && (
+                                        <p className="text-xs text-rose-500 font-bold">{approvalErrors.hybrid_office_days}</p>
+                                    )}
+                                    {approvalForm.hybrid_office_days && approvalForm.hybrid_office_days.length > 0 && (
+                                        <p className="text-[11px] text-indigo-900 font-medium">
+                                            Office days ({approvalForm.hybrid_office_days.length} days/week): <span className="font-bold">{approvalForm.hybrid_office_days.join(', ')}</span>
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Employment Type Selection */}
+                            <div>
+                                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                                    Employment Type <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    {[
+                                        { value: 'Full-time', label: 'Full Time', desc: 'Standard full-time employment' },
+                                        { value: 'Part-time', label: 'Part Time', desc: 'Flexible / reduced schedule' }
+                                    ].map((type) => {
+                                        const currentType = approvalForm.employment_type || 'Full-time';
+                                        const isSelected = currentType === type.value;
+                                        return (
+                                            <button
+                                                key={type.value}
+                                                type="button"
+                                                onClick={() => setApprovalForm(prev => ({ ...prev, employment_type: type.value }))}
+                                                className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all ${
+                                                    isSelected
+                                                        ? 'border-purple-600 bg-purple-50/70 text-purple-950 font-bold shadow-sm ring-1 ring-purple-500/30'
+                                                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                <div className={`p-2 rounded-lg ${isSelected ? 'bg-purple-600 text-white' : 'bg-slate-200 text-slate-500'}`}>
+                                                    <LuClock className="w-4 h-4" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <span className="text-xs leading-tight font-bold block">{type.label}</span>
+                                                    <span className="text-[10px] text-slate-400 block truncate">{type.desc}</span>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className={`p-3.5 rounded-xl border transition-all ${approvalForm.abis_access ? 'bg-blue-50/60 border-blue-200' : 'bg-slate-50 border-slate-200'}`}>
+                                <label htmlFor="abis_access" className="flex items-center justify-between cursor-pointer select-none">
+                                    <div className="flex items-center gap-2.5">
+                                        <input
+                                            type="checkbox"
+                                            id="abis_access"
+                                            checked={approvalForm.abis_access}
+                                            onChange={(e) => setApprovalForm(prev => ({ ...prev, abis_access: e.target.checked }))}
+                                            className="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 cursor-pointer"
+                                        />
+                                        <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                            Grant ABIS Application Access
+                                        </span>
+                                    </div>
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${approvalForm.abis_access ? 'bg-blue-100 text-blue-800 border-blue-200' : 'bg-white text-slate-500 border-slate-200'}`}>
+                                        {approvalForm.abis_access ? 'Active Access' : 'Disabled'}
+                                    </span>
+                                </label>
+                            </div>
+
+                            {/* Leave Allocation Option */}
+                            <div className={`p-3.5 rounded-xl border transition-all ${approvalForm.allocate_leaves ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+                                <div className="flex items-center justify-between">
+                                    <label htmlFor="allocate_leaves" className="flex items-center gap-2.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            id="allocate_leaves"
+                                            checked={approvalForm.allocate_leaves}
+                                            onChange={(e) => setApprovalForm(prev => ({ ...prev, allocate_leaves: e.target.checked }))}
+                                            className="w-4 h-4 text-emerald-600 border-slate-300 rounded focus:ring-emerald-500 cursor-pointer"
+                                        />
+                                        <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                                            Allocate Initial Leaves
+                                        </span>
+                                    </label>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-white border border-emerald-300 px-2 py-0.5 rounded-full">
+                                        6 + 6 Days
+                                    </span>
+                                </div>
+
+                                {approvalForm.allocate_leaves && (
+                                    <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-3 mt-2 animate-in fade-in duration-150">
+                                        <p className="text-xs text-slate-500 leading-relaxed">
+                                            Allocate Casual Leave and Sick Leave upon approval. Default is 6 days each.
+                                        </p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                    Casual Leave
+                                                </label>
+                                                <div className="relative">
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="365"
+                                                        value={approvalForm.casual_leave_days}
+                                                        onChange={(e) => setApprovalForm(prev => ({ ...prev, casual_leave_days: e.target.value }))}
+                                                        className="w-full pl-3.5 pr-12 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 focus:outline-none focus:border-indigo-500 text-sm"
+                                                        placeholder="6"
+                                                    />
+                                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">days</span>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                                    Sick Leave
+                                                </label>
+                                                <div className="relative">
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="365"
+                                                        value={approvalForm.sick_leave_days}
+                                                        onChange={(e) => setApprovalForm(prev => ({ ...prev, sick_leave_days: e.target.value }))}
+                                                        className="w-full pl-3.5 pr-12 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 focus:outline-none focus:border-indigo-500 text-sm"
+                                                        placeholder="6"
+                                                    />
+                                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">days</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
@@ -1224,154 +1480,13 @@ const ViewEmployeeProfile = () => {
                             className="absolute -top-12 right-0 bg-white/10 hover:bg-white/20 border border-white/20 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg text-sm font-black"
                             title="Close preview"
                         >
-                            ✕
+                            <LuX className="w-5 h-5 text-white" />
                         </button>
                         <img
                             src={lightboxImage}
                             alt="Bigger employee profile photo"
                             className="max-w-full max-h-[85vh] rounded-3xl object-contain shadow-2xl border border-white/10 bg-black/20"
                         />
-                    </div>
-                </div>
-            )}
-
-            {/* Face Registration Modal */}
-            {isFaceModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-100 flex flex-col justify-between">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                                <LuCamera className="text-indigo-600" />
-                                Register Face ID
-                            </h3>
-                            <button
-                                onClick={() => {
-                                    setIsFaceModalOpen(false);
-                                    stopFaceCamera();
-                                }}
-                                className="text-gray-400 hover:text-gray-600 text-sm font-semibold"
-                            >
-                                Close
-                            </button>
-                        </div>
-
-                        {/* Guided UI Checklist Bar */}
-                        <div className="flex justify-center gap-6 mb-4">
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-12 h-12 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${frontProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {frontProfileSnap ? (
-                                        <img src={frontProfileSnap} alt="Front Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[9px]">Front</span>
-                                    )}
-                                </div>
-                                <span className={`text-[9px] font-bold ${registrationStep === 'FRONT' ? 'text-indigo-600' : 'text-gray-400'}`}>1. Look Straight</span>
-                            </div>
-
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-12 h-12 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${leftProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {leftProfileSnap ? (
-                                        <img src={leftProfileSnap} alt="Left Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[9px]">Left</span>
-                                    )}
-                                </div>
-                                <span className={`text-[9px] font-bold ${registrationStep === 'LEFT' ? 'text-indigo-600' : 'text-gray-400'}`}>2. Turn Left</span>
-                            </div>
-
-                            <div className="flex flex-col items-center gap-1.5">
-                                <div className={`w-12 h-12 rounded-full border-2 overflow-hidden flex items-center justify-center transition-all ${rightProfileSnap ? 'border-emerald-500 bg-white' : 'border-dashed border-gray-300 bg-gray-50'}`}>
-                                    {rightProfileSnap ? (
-                                        <img src={rightProfileSnap} alt="Right Profile" className="w-full h-full object-cover" />
-                                    ) : (
-                                        <span className="text-gray-400 text-[9px]">Right</span>
-                                    )}
-                                </div>
-                                <span className={`text-[9px] font-bold ${registrationStep === 'RIGHT' ? 'text-indigo-600' : 'text-gray-400'}`}>3. Turn Right</span>
-                            </div>
-                        </div>
-
-                        {/* Webcam Viewport */}
-                        {registrationStep !== 'CONFIRM' ? (
-                            <div className="relative aspect-video bg-[#0f172a] rounded-2xl overflow-hidden border border-slate-700/50 flex items-center justify-center">
-                                <video 
-                                    ref={faceVideoRef}
-                                    autoPlay 
-                                    muted 
-                                    playsInline 
-                                    className="w-full h-full object-cover transform -scale-x-100"
-                                />
-                                
-                                <div className="absolute inset-0 border-2 border-dashed border-sky-400/20 rounded-2xl pointer-events-none flex items-center justify-center">
-                                    <div className={`w-40 h-40 border-2 rounded-full pointer-events-none transition-all duration-300 ${
-                                        faceDetected ? 'border-emerald-500/80 bg-emerald-500/5 scale-105 animate-pulse' : 'border-sky-400/30 scale-100'
-                                    }`}>
-                                        <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-sky-400 to-transparent animate-pulse absolute top-1/2 left-0" />
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-4 text-center space-y-3 animate-fade-in">
-                                <div className="flex justify-center items-center gap-1.5 text-emerald-700 font-bold text-xs">
-                                    <LuCheck className="w-4 h-4 bg-emerald-500 text-white rounded-full p-0.5" />
-                                    <span>All 3 Profiles Captured!</span>
-                                </div>
-                                <div className="flex justify-center gap-3">
-                                    <div className="text-center">
-                                        <img src={frontProfileSnap} className="w-16 h-16 rounded-xl border border-gray-200 object-cover mx-auto" alt="Front Profile" />
-                                        <span className="text-[9px] text-gray-400 font-medium mt-1 block">Front</span>
-                                    </div>
-                                    <div className="text-center">
-                                        <img src={leftProfileSnap} className="w-16 h-16 rounded-xl border border-gray-200 object-cover mx-auto" alt="Left Profile" />
-                                        <span className="text-[9px] text-gray-400 font-medium mt-1 block">Left</span>
-                                    </div>
-                                    <div className="text-center">
-                                        <img src={rightProfileSnap} className="w-16 h-16 rounded-xl border border-gray-200 object-cover mx-auto" alt="Right Profile" />
-                                        <span className="text-[9px] text-gray-400 font-medium mt-1 block">Right</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="mt-4 p-2.5 bg-slate-50 rounded-xl text-center">
-                            <p className="text-xs font-semibold text-slate-600">
-                                {registrationStep === 'FRONT' && (faceDetected ? '✅ Looking straight detected. Capturing...' : '🔍 Look straight at the camera.')}
-                                {registrationStep === 'LEFT' && '⬅️ Turn your head LEFT.'}
-                                {registrationStep === 'RIGHT' && '➡️ Turn your head RIGHT.'}
-                                {registrationStep === 'CONFIRM' && '✅ Press Register below to submit.'}
-                            </p>
-                        </div>
-
-                        <div className="flex gap-3 mt-6">
-                            <button
-                                onClick={() => {
-                                    setIsFaceModalOpen(false);
-                                    stopFaceCamera();
-                                }}
-                                className="flex-1 py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-sm transition"
-                                disabled={registeringFace}
-                            >
-                                Cancel
-                            </button>
-                            
-                            {registrationStep === 'CONFIRM' ? (
-                                <button
-                                    onClick={handleRegisterFace}
-                                    className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-sm transition shadow-lg shadow-indigo-600/10 flex items-center justify-center gap-2 cursor-pointer"
-                                    disabled={registeringFace}
-                                >
-                                    {registeringFace ? 'Registering...' : 'Register Face'}
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => startFaceCamera()}
-                                    className="flex-1 py-3 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl text-sm transition cursor-pointer"
-                                >
-                                    Restart Scan
-                                </button>
-                            )}
-                        </div>
                     </div>
                 </div>
             )}

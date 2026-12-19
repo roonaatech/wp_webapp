@@ -55,14 +55,16 @@ export const mirrorToTimezone = (absoluteDate, timezone) => {
         const p = {};
         parts.forEach(part => { p[part.type] = part.value; });
 
+        const safeHour = parseInt(p.hour, 10) % 24;
+
         // Construct a Date object whose local time represents the numbers from the target timezone
         return new Date(
-            parseInt(p.year),
-            parseInt(p.month) - 1,
-            parseInt(p.day),
-            parseInt(p.hour),
-            parseInt(p.minute),
-            parseInt(p.second)
+            parseInt(p.year, 10),
+            parseInt(p.month, 10) - 1,
+            parseInt(p.day, 10),
+            safeHour,
+            parseInt(p.minute, 10),
+            parseInt(p.second, 10)
         );
     } catch (e) {
         console.error('Error mirroring date:', e);
@@ -109,7 +111,11 @@ export const formatInTimezone = (date, timezone = null, customOptions = null) =>
 
         // If custom options are passed (like {month: 'short', day: 'numeric'}), just use Intl
         if (customOptions && Object.keys(customOptions).length > 0) {
-            return new Intl.DateTimeFormat('en-US', customOptions).format(mirrored);
+            const cleanOptions = {};
+            for (const [key, val] of Object.entries(customOptions)) {
+                if (val !== undefined) cleanOptions[key] = val;
+            }
+            return new Intl.DateTimeFormat('en-US', cleanOptions).format(mirrored);
         }
 
         const dateFmt = getAppDateFormat();
@@ -123,9 +129,14 @@ export const formatInTimezone = (date, timezone = null, customOptions = null) =>
 
         let dateString = `${shortMonthStr} ${day}, ${year}`; // Fallback Default
         if (dateFmt === 'DD/MM/YYYY') dateString = `${day}/${month}/${year}`;
-        if (dateFmt === 'MM/DD/YYYY') dateString = `${month}/${day}/${year}`;
-        if (dateFmt === 'YYYY-MM-DD') dateString = `${year}-${month}-${day}`;
-        if (dateFmt === 'MMM DD, YYYY') dateString = `${shortMonthStr} ${day}, ${year}`;
+        else if (dateFmt === 'DD-MM-YYYY') dateString = `${day}-${month}-${year}`;
+        else if (dateFmt === 'MM/DD/YYYY') dateString = `${month}/${day}/${year}`;
+        else if (dateFmt === 'MM-DD-YYYY') dateString = `${month}-${day}-${year}`;
+        else if (dateFmt === 'YYYY-MM-DD') dateString = `${year}-${month}-${day}`;
+        else if (dateFmt === 'YYYY/MM/DD') dateString = `${year}/${month}/${day}`;
+        else if (dateFmt === 'MMM DD, YYYY') dateString = `${shortMonthStr} ${day}, ${year}`;
+        else if (dateFmt === 'DD MMM YYYY') dateString = `${day} ${shortMonthStr} ${year}`;
+        else if (dateFmt === 'DD MMM, YYYY') dateString = `${day} ${shortMonthStr}, ${year}`;
 
         const hr = mirrored.getHours();
         const mn = String(mirrored.getMinutes()).padStart(2, '0');
@@ -161,8 +172,14 @@ export const formatDateOnly = (date, timezone = null) => {
         const shortMonthStr = shortMonths[mirrored.getMonth()];
 
         if (dateFmt === 'DD/MM/YYYY') return `${day}/${month}/${year}`;
+        if (dateFmt === 'DD-MM-YYYY') return `${day}-${month}-${year}`;
         if (dateFmt === 'MM/DD/YYYY') return `${month}/${day}/${year}`;
+        if (dateFmt === 'MM-DD-YYYY') return `${month}-${day}-${year}`;
         if (dateFmt === 'YYYY-MM-DD') return `${year}-${month}-${day}`;
+        if (dateFmt === 'YYYY/MM/DD') return `${year}/${month}/${day}`;
+        if (dateFmt === 'MMM DD, YYYY') return `${shortMonthStr} ${day}, ${year}`;
+        if (dateFmt === 'DD MMM YYYY') return `${day} ${shortMonthStr} ${year}`;
+        if (dateFmt === 'DD MMM, YYYY') return `${day} ${shortMonthStr}, ${year}`;
         return `${shortMonthStr} ${day}, ${year}`;
     } catch (e) {
         return String(date);
@@ -187,15 +204,27 @@ export const formatTimeOnly = (date, timezone = null) => {
 
         // Check if this is a timezone-formatted string from backend (YYYY-MM-DD HH:mm:ss)
         if (typeof date === 'string') {
-            const match = date.match(/^\d{4}-\d{2}-\d{2}\s(\d{2}):(\d{2}):(\d{2})/);;
+            const trimmed = date.trim();
+            const match = trimmed.match(/^\d{4}-\d{2}-\d{2}\s(\d{2}):(\d{2}):(\d{2})/);
             if (match) {
                 return extractTimeString(parseInt(match[1], 10), match[2]);
             }
 
-            // Handle pure time strings from DB TIME columns (e.g. "14:30:00" or "14:30")
-            const timeOnlyMatch = date.match(/^(\d{2}):(\d{2})(?::\d{2})?$/);
+            // Handle pure time strings from DB TIME columns (e.g. "14:30:00", "14:30", "9:05", "14:30:00.000")
+            const timeOnlyMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
             if (timeOnlyMatch) {
                 return extractTimeString(parseInt(timeOnlyMatch[1], 10), timeOnlyMatch[2]);
+            }
+
+            // Handle already 12h formatted time strings (e.g. "09:17 PM", "9:17 AM")
+            const ampmMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+            if (ampmMatch) {
+                let h = parseInt(ampmMatch[1], 10);
+                const m = ampmMatch[2];
+                const isPm = ampmMatch[3].toUpperCase() === 'PM';
+                if (isPm && h < 12) h += 12;
+                if (!isPm && h === 12) h = 0;
+                return extractTimeString(h, m);
             }
         }
 
@@ -238,9 +267,14 @@ export const getCurrentInAppTimezone = () => {
     } catch (error) {
         console.error('Error in getCurrentInAppTimezone:', error);
         const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
         return {
-            date: now.toISOString().split('T')[0],
-            time: now.toTimeString().split(' ')[0].substring(0, 5),
+            date: `${y}-${m}-${d}`,
+            time: `${hh}:${mm}`,
             full: now
         };
     }
@@ -296,24 +330,25 @@ export const parseAppTimezone = (dateStr, timezone = null) => {
 // application's configured date format (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, etc.)
 
 /**
+ * Get the separator character used in the date format.
+ */
+const getDateSeparator = () => {
+    const fmt = getAppDateFormat();
+    if (fmt.includes('-')) return '-';
+    if (fmt.includes('.')) return '.';
+    return '/';
+};
+
+/**
  * Get the placeholder string for date input fields based on system date format.
  * @returns {string} e.g. "dd/mm/yyyy", "mm/dd/yyyy", "yyyy-mm-dd"
  */
 export const getDateInputPlaceholder = () => {
     const fmt = getAppDateFormat();
-    if (fmt === 'MM/DD/YYYY') return 'mm/dd/yyyy';
-    if (fmt === 'YYYY-MM-DD') return 'yyyy-mm-dd';
-    // DD/MM/YYYY and MMM DD, YYYY both use dd/mm/yyyy for input
-    return 'dd/mm/yyyy';
-};
-
-/**
- * Get the separator character used in the date format.
- */
-const getDateSeparator = () => {
-    const fmt = getAppDateFormat();
-    if (fmt === 'YYYY-MM-DD') return '-';
-    return '/';
+    const sep = getDateSeparator();
+    if (fmt.startsWith('MM') || fmt.startsWith('mm')) return `mm${sep}dd${sep}yyyy`;
+    if (fmt.startsWith('YYYY') || fmt.startsWith('yyyy')) return `yyyy${sep}mm${sep}dd`;
+    return `dd${sep}mm${sep}yyyy`;
 };
 
 /**
@@ -328,9 +363,9 @@ export const isoToDisplayDate = (isoDate) => {
     const [y, m, d] = parts;
     const fmt = getAppDateFormat();
     const sep = getDateSeparator();
-    if (fmt === 'MM/DD/YYYY') return `${m}${sep}${d}${sep}${y}`;
-    if (fmt === 'YYYY-MM-DD') return `${y}${sep}${m}${sep}${d}`;
-    // DD/MM/YYYY (default)
+    if (fmt.startsWith('MM') || fmt.startsWith('mm')) return `${m}${sep}${d}${sep}${y}`;
+    if (fmt.startsWith('YYYY') || fmt.startsWith('yyyy')) return `${y}${sep}${m}${sep}${d}`;
+    // DD/MM/YYYY or MMM DD, YYYY (default)
     return `${d}${sep}${m}${sep}${y}`;
 };
 
@@ -345,7 +380,7 @@ export const autoFormatDateInput = (rawValue) => {
     const sep = getDateSeparator();
     let digits = rawValue.replace(/\D/g, '');
 
-    if (fmt === 'YYYY-MM-DD') {
+    if (fmt.startsWith('YYYY') || fmt.startsWith('yyyy')) {
         // Format: YYYY-MM-DD (4-2-2 grouping)
         if (digits.length > 8) digits = digits.substring(0, 8);
         if (digits.length > 4 && digits.length <= 6) {
@@ -382,14 +417,13 @@ export const getDateInputMaxLength = () => {
 export const parseDisplayDateParts = (displayDate) => {
     if (!displayDate || displayDate.length < 10) return null;
     const fmt = getAppDateFormat();
-    const sep = getDateSeparator();
-    const parts = displayDate.split(sep);
+    const parts = displayDate.split(/[/\-.]/);
     if (parts.length !== 3) return null;
 
-    if (fmt === 'YYYY-MM-DD') {
+    if (fmt.startsWith('YYYY') || fmt.startsWith('yyyy')) {
         return { year: parseInt(parts[0], 10), month: parseInt(parts[1], 10), day: parseInt(parts[2], 10) };
     }
-    if (fmt === 'MM/DD/YYYY') {
+    if (fmt.startsWith('MM') || fmt.startsWith('mm')) {
         return { month: parseInt(parts[0], 10), day: parseInt(parts[1], 10), year: parseInt(parts[2], 10) };
     }
     // DD/MM/YYYY (default)
@@ -404,9 +438,8 @@ export const parseDisplayDateParts = (displayDate) => {
  */
 export const validatePartialDateInput = (formatted) => {
     const fmt = getAppDateFormat();
-    const sep = getDateSeparator();
 
-    if (fmt === 'YYYY-MM-DD') {
+    if (fmt.startsWith('YYYY') || fmt.startsWith('yyyy')) {
         // Validate year prefix (first 4 digits)
         if (formatted.length >= 4) {
             const year = parseInt(formatted.substring(0, 4), 10);
@@ -422,7 +455,7 @@ export const validatePartialDateInput = (formatted) => {
             const day = parseInt(formatted.substring(8, 10), 10);
             if (day < 1 || day > 31) return "Day must be between 01 and 31";
         }
-    } else if (fmt === 'MM/DD/YYYY') {
+    } else if (fmt.startsWith('MM') || fmt.startsWith('mm')) {
         if (formatted.length >= 2) {
             const month = parseInt(formatted.substring(0, 2), 10);
             if (month < 1 || month > 12) return "Month must be between 01 and 12";
@@ -462,7 +495,8 @@ export const validateAndParseDate = (formatted, options = {}) => {
 
     if (y < 1900) return { parsed: '', error: "Year must be 1900 or later" };
 
-    const currentYear = new Date().getFullYear();
+    const todayInApp = getCurrentInAppTimezone().full;
+    const currentYear = todayInApp.getFullYear();
     if (!allowFuture && y > currentYear) {
         return { parsed: '', error: "Date cannot be in the future" };
     }
@@ -476,11 +510,11 @@ export const validateAndParseDate = (formatted, options = {}) => {
 
     if (!allowFuture) {
         const dateObj = new Date(y, m - 1, d);
-        const today = new Date();
-        if (dateObj > today) return { parsed: '', error: "Date cannot be in the future" };
+        const todayNoTime = new Date(todayInApp.getFullYear(), todayInApp.getMonth(), todayInApp.getDate());
+        if (dateObj > todayNoTime) return { parsed: '', error: "Date cannot be in the future" };
     }
 
-    if (maxAge && (new Date().getFullYear() - y > maxAge)) {
+    if (maxAge && (currentYear - y > maxAge)) {
         return { parsed: '', error: "Please enter a realistic year" };
     }
 

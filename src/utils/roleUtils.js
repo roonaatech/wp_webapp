@@ -70,19 +70,40 @@ export const getCachedRoles = () => {
  * Get role by ID
  */
 export const getRoleById = (roleId) => {
+    if (!roleId) return null;
     const roles = getCachedRoles();
-    return roles.find(r => r.id === parseInt(roleId));
+    if (typeof roleId === 'object') {
+        const id = roleId.id || roleId.roleId || roleId.role;
+        if (id) {
+            const found = roles.find(r => r.id === parseInt(id));
+            if (found) return found;
+        }
+        return roleId;
+    }
+    const numId = parseInt(roleId, 10);
+    if (!isNaN(numId)) {
+        const found = roles.find(r => r.id === numId);
+        if (found) return found;
+    }
+    if (typeof roleId === 'string') {
+        const foundByName = roles.find(r => r.name === roleId || r.name?.toLowerCase() === roleId.toLowerCase());
+        if (foundByName) return foundByName;
+    }
+    return null;
 };
 
 /**
  * Get role display name by ID
  */
 export const getRoleDisplayName = (roleId) => {
+    if (roleId === null || roleId === undefined) {
+        return 'Pending Role Assignment';
+    }
     const role = getRoleById(roleId);
     if (role) {
         return role.display_name || role.name;
     }
-    return 'Unknown';
+    return 'Pending Role Assignment';
 };
 
 /**
@@ -90,6 +111,11 @@ export const getRoleDisplayName = (roleId) => {
  * Uses the explicit can_access_webapp permission field
  */
 export const canAccessWebApp = (roleId) => {
+    // Self-service employees awaiting role assignment by HR have basic web app access
+    if (roleId === null || roleId === undefined) {
+        return true;
+    }
+
     const role = getRoleById(roleId);
 
     if (!role) {
@@ -106,6 +132,27 @@ export const canAccessWebApp = (roleId) => {
     const hasAccess = role.can_access_webapp == true;
 
     return hasAccess;
+};
+
+/**
+ * Check if a role has permission to view dashboard items
+ * If false, the dashboard will be displayed completely blank
+ */
+export const canViewDashboard = (roleId) => {
+    const role = getRoleById(roleId);
+
+    if (!role) {
+        return false;
+    }
+
+    if (role.active === false) {
+        return false;
+    }
+
+    // Strict role permission check - respect the toggle state for all roles
+    return role.can_view_dashboard === true ||
+           role.can_view_dashboard === 1 ||
+           role.can_view_dashboard === 'true';
 };
 
 /**
@@ -128,12 +175,30 @@ export const canManageLeaveTypes = (roleId) => {
 };
 
 /**
+ * Check if user can manage holidays (global permission - boolean)
+ */
+export const canManageHolidays = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_manage_holidays == true;
+};
+
+/**
  * Check if user can manage onboarding processes (global permission - boolean)
  */
 export const canManageOnboarding = (roleId) => {
     const role = getRoleById(roleId);
     if (!role) return false;
     return role.can_manage_onboarding == true;
+};
+
+/**
+ * Check if user can manage manual attendance regularization (global permission - boolean)
+ */
+export const canManageManualAttendance = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_manage_manual_attendance == true;
 };
 
 
@@ -254,6 +319,42 @@ export const canAccessUsersPage = (roleId) => {
 };
 
 /**
+ * Check if user can view staff change history (any level - subordinates or all)
+ */
+export const canViewChangeHistoryAny = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_view_change_history === 'subordinates' || role.can_view_change_history === 'all';
+};
+
+/**
+ * Check if user can view staff change history for all users
+ */
+export const canViewChangeHistoryAll = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_view_change_history === 'all';
+};
+
+/**
+ * Check if user can view staff change history for a specific target user
+ */
+export const canViewChangeHistory = (roleId, targetUser = null, currentUserId = null) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.can_view_change_history === 'all') {
+        return true;
+    }
+    if (role.can_view_change_history === 'subordinates') {
+        if (!targetUser || !currentUserId) return true;
+        const targetId = targetUser.staffid || targetUser.id;
+        const currId = currentUserId;
+        return targetId === currId || targetUser.approving_manager_id === currId;
+    }
+    return false;
+};
+
+/**
  * Check if user can manage active on-duty records (any level - subordinates or all)
  */
 export const canManageActiveOnDuty = (roleId) => {
@@ -354,13 +455,33 @@ export const canManageSystemSettings = (roleId) => {
 };
 
 /**
- * Check if user can access the face attendance portal (global permission - boolean)
+ * Check if user can manage module configuration (global permission - boolean)
+ */
+export const canManageModules = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_manage_modules === true || role.can_manage_modules === 1 || role.can_manage_modules === 'true';
+};
+
+/**
+ * Check if user can access the kiosk attendance scanner terminal (global permission - boolean)
+ * Strictly requires can_access_attendance_portal / can_access_kiosk permission to be enabled.
  */
 export const canAccessAttendancePortal = (roleId) => {
     const role = getRoleById(roleId);
     if (!role) return false;
-    return role.can_access_attendance_portal == true;
+    return role.can_access_attendance_portal === true ||
+           role.can_access_attendance_portal === 1 ||
+           role.can_access_attendance_portal === 'true' ||
+           role.can_access_kiosk === true ||
+           role.can_access_kiosk === 1 ||
+           role.can_access_kiosk === 'true';
 };
+
+/**
+ * Alias for canAccessAttendancePortal
+ */
+export const canAccessKiosk = canAccessAttendancePortal;
 
 /**
  * Check if user can view attendance report (any level - subordinates or all)
@@ -381,21 +502,65 @@ export const canViewAttendanceReportAll = (roleId) => {
 };
 
 /**
+ * Check if user can edit attendance records (any level - subordinates or all)
+ */
+export const canEditAttendance = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.can_edit_attendance !== undefined && role.can_edit_attendance !== null) {
+        return role.can_edit_attendance === 'subordinates' || role.can_edit_attendance === 'all';
+    }
+    return role.can_manage_attendance === 'subordinates' || role.can_manage_attendance === 'all';
+};
+
+/**
+ * Check if user can edit attendance records for all users
+ */
+export const canEditAttendanceAll = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.can_edit_attendance !== undefined && role.can_edit_attendance !== null) {
+        return role.can_edit_attendance === 'all';
+    }
+    return role.can_manage_attendance === 'all';
+};
+
+/**
+ * Check if user can delete attendance records (any level - subordinates or all)
+ */
+export const canDeleteAttendance = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.can_delete_attendance !== undefined && role.can_delete_attendance !== null) {
+        return role.can_delete_attendance === 'subordinates' || role.can_delete_attendance === 'all';
+    }
+    return role.can_manage_attendance === 'subordinates' || role.can_manage_attendance === 'all';
+};
+
+/**
+ * Check if user can delete attendance records for all users
+ */
+export const canDeleteAttendanceAll = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.can_delete_attendance !== undefined && role.can_delete_attendance !== null) {
+        return role.can_delete_attendance === 'all';
+    }
+    return role.can_manage_attendance === 'all';
+};
+
+/**
  * Check if user can edit/delete attendance records (any level - subordinates or all)
  */
 export const canManageAttendance = (roleId) => {
-    const role = getRoleById(roleId);
-    if (!role) return false;
-    return role.can_manage_attendance === 'subordinates' || role.can_manage_attendance === 'all';
+    return canEditAttendance(roleId) || canDeleteAttendance(roleId);
 };
 
 /**
  * Check if user can edit/delete attendance records for all users
  */
 export const canManageAttendanceAll = (roleId) => {
-    const role = getRoleById(roleId);
-    if (!role) return false;
-    return role.can_manage_attendance === 'all';
+    return canEditAttendanceAll(roleId) || canDeleteAttendanceAll(roleId);
 };
 
 
@@ -420,11 +585,14 @@ export const isSelfServiceOnly = (roleId) => {
         role.can_manage_schedule === 'subordinates' || role.can_manage_schedule === 'all' ||
         role.can_view_activities === 'subordinates' || role.can_view_activities === 'all' ||
         role.can_manage_leave_types == true ||
+        role.can_manage_holidays == true ||
         role.can_manage_roles == true ||
         role.can_manage_email_settings == true ||
         role.can_manage_system_settings === 'all' ||
         role.can_view_attendance_report === 'subordinates' || role.can_view_attendance_report === 'all' ||
-        role.can_manage_attendance === 'subordinates' || role.can_manage_attendance === 'all';
+        role.can_manage_attendance === 'subordinates' || role.can_manage_attendance === 'all' ||
+        role.can_edit_attendance === 'subordinates' || role.can_edit_attendance === 'all' ||
+        role.can_delete_attendance === 'subordinates' || role.can_delete_attendance === 'all';
 
     return !hasAnyManagement;
 };
@@ -435,6 +603,25 @@ export const isSelfServiceOnly = (roleId) => {
 export const getHierarchyLevel = (roleId) => {
     const role = getRoleById(roleId);
     return role ? role.hierarchy_level : 999;
+};
+
+/**
+ * Check if a role is Super Admin in hierarchy (hierarchy_level === 0)
+ */
+export const isSuperAdmin = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    if (role.hierarchy_level === 0) return true;
+    const name = (role.name || role.display_name || '').toLowerCase().replace(/[\s_-]/g, '');
+    return name === 'superadmin';
+};
+
+/**
+ * Check if a role is Admin or above in hierarchy (hierarchy_level <= 1: Super Admin or Admin)
+ */
+export const isAdminOrAbove = (roleId) => {
+    const level = getHierarchyLevel(roleId);
+    return level <= 1;
 };
 
 /**
@@ -532,6 +719,7 @@ export const getApproverLabel = () => {
  * Get role color based on hierarchy level
  */
 export const getRoleColor = (roleId) => {
+    if (roleId === null || roleId === undefined) return 'bg-amber-50 text-amber-700 border border-amber-200';
     const role = getRoleById(roleId);
     if (!role) return 'bg-gray-50 text-gray-700';
 
@@ -550,6 +738,11 @@ export const getRoleColor = (roleId) => {
 export const clearRolesCache = () => {
     rolesCache = null;
     rolesCacheTime = null;
+    try {
+        localStorage.removeItem('cachedRoles');
+    } catch (e) {
+        console.error('Error clearing cachedRoles from localStorage:', e);
+    }
 };
 
 export default {
@@ -558,23 +751,36 @@ export default {
     getRoleById,
     getRoleDisplayName,
     canAccessWebApp,
+    canViewDashboard,
     hasAdminPermission,
     canManageLeaveTypes,
+    canManageHolidays,
     canManageOnboarding,
+    canManageManualAttendance,
     canApproveLeave,
     canApproveOnDuty,
     canApproveTimeOff,
     canManageSystemSettings,
+    canManageModules,
     canViewReports,
     canManageUsers,
     canViewUsers,
+    canViewChangeHistory,
+    canViewChangeHistoryAny,
+    canViewChangeHistoryAll,
     canAccessUsersPage,
     canAccessAttendancePortal,
+    canAccessKiosk,
     canViewAttendanceReport,
     canViewAttendanceReportAll,
     canManageAttendance,
     canManageAttendanceAll,
+    canEditAttendance,
+    canEditAttendanceAll,
+    canDeleteAttendance,
+    canDeleteAttendanceAll,
     getHierarchyLevel,
+    isAdminOrAbove,
     canViewBirthdays,
     canViewAnniversaries,
     isHigherRole,

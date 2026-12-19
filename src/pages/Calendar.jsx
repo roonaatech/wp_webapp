@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
+import { FiAlertTriangle, FiChevronDown } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
 import { hasAdminPermission, fetchRoles, canManageSchedule } from '../utils/roleUtils';
-import { getCurrentInAppTimezone, getAppTimezone, mirrorToTimezone, formatTimeOnly, parseAppTimezone } from '../utils/timezone.util';
+import { getCurrentInAppTimezone, getAppTimezone, mirrorToTimezone, formatTimeOnly, formatDateOnly, formatInTimezone, parseAppTimezone } from '../utils/timezone.util';
 
 const Calendar = () => {
     const navigate = useNavigate();
     const [permissionChecked, setPermissionChecked] = useState(false);
     const [hasPermission, setHasPermission] = useState(false);
-    // Memoize 'now' to prevent infinite effect loops
-    const now = React.useMemo(() => getCurrentInAppTimezone().full, []);
+    const [settingsVersion, setSettingsVersion] = useState(0);
+    // Memoize 'now' to prevent infinite effect loops; updates on settingsVersion change
+    const now = React.useMemo(() => getCurrentInAppTimezone().full, [settingsVersion]);
     const [currentDate, setCurrentDate] = useState(now);
     const [events, setEvents] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -78,6 +80,21 @@ const Calendar = () => {
             window.removeEventListener('approvalStatusChanged', handleStatusChange);
         };
     }, [currentDate]);
+
+    // Listen for system settings changes
+    useEffect(() => {
+        const handleSettingsChanged = () => {
+            setSettingsVersion(v => v + 1);
+            if (hasPermission) {
+                fetchCalendarEvents();
+            }
+        };
+
+        window.addEventListener('settingsLoaded', handleSettingsChanged);
+        return () => {
+            window.removeEventListener('settingsLoaded', handleSettingsChanged);
+        };
+    }, [hasPermission, currentDate]);
 
     // Update selected events when any filter changes
     useEffect(() => {
@@ -203,7 +220,7 @@ const Calendar = () => {
         handleDateClickInternal(day);
     };
 
-    const monthName = currentDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+    const monthName = formatInTimezone(currentDate, null, { month: 'long', year: 'numeric' });
     const daysInMonth = getDaysInMonth(currentDate);
     const firstDay = getFirstDayOfMonth(currentDate);
     const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -218,12 +235,14 @@ const Calendar = () => {
                 hasLeave: false,
                 hasOnDuty: false,
                 hasTimeOff: false,
+                hasHoliday: false,
             };
         }
         acc[key].events.push(event);
         if (event.type === 'leave') acc[key].hasLeave = true;
         if (event.type === 'on_duty') acc[key].hasOnDuty = true;
         if (event.type === 'time_off') acc[key].hasTimeOff = true;
+        if (event.type === 'holiday') acc[key].hasHoliday = true;
         return acc;
     }, {});
 
@@ -243,19 +262,12 @@ const Calendar = () => {
                 <ModernLoader size="container" message="Fetching calendar events..." />
             )}
             <div>
-            {/* Header */}
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold text-gray-900">Calendar</h1>
-                <p className="text-gray-600 mt-1">
-                    {isAdmin
-                        ? 'View all staff leave and on-duty schedules'
-                        : "View your reportees' leave and on-duty schedules"}
-                </p>
-            </div>
+
 
             {error && (
-                <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4">
-                    <p className="text-red-800 font-medium">⚠️ {error}</p>
+                <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center gap-2">
+                    <FiAlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                    <p className="text-red-800 font-medium">{error}</p>
                 </div>
             )}
 
@@ -288,6 +300,7 @@ const Calendar = () => {
                             <option value="leave">Leave</option>
                             <option value="on_duty">On-Duty</option>
                             <option value="time_off">Time-Off</option>
+                            <option value="holiday">Holiday</option>
                         </select>
                     </div>
                     <div>
@@ -363,10 +376,12 @@ const Calendar = () => {
                             const leaveCount = dayEvents.filter(e => e.type === 'leave').length;
                             const onDutyCount = dayEvents.filter(e => e.type === 'on_duty').length;
                             const timeOffCount = dayEvents.filter(e => e.type === 'time_off').length;
+                            const holidayCount = dayEvents.filter(e => e.type === 'holiday').length;
                             const isSelected = selectedDate === day;
                             const hasLeave = leaveCount > 0;
                             const hasOnDuty = onDutyCount > 0;
                             const hasTimeOff = timeOffCount > 0;
+                            const hasHoliday = holidayCount > 0;
 
                             let dayClasses = 'aspect-square rounded-lg border-2 p-2 text-left flex flex-col transition-all hover:border-gray-400';
                             let dayTextClasses = 'font-bold text-sm';
@@ -386,7 +401,10 @@ const Calendar = () => {
                                     bgColor = 'bg-blue-50';
                                     borderColor = 'border-blue-600';
                                 } else if (!isSunday) {
-                                    if ((hasLeave && hasOnDuty) || (hasLeave && hasTimeOff) || (hasOnDuty && hasTimeOff)) {
+                                    if (hasHoliday) {
+                                        bgColor = 'bg-purple-50';
+                                        borderColor = 'border-purple-300';
+                                    } else if ((hasLeave && hasOnDuty) || (hasLeave && hasTimeOff) || (hasOnDuty && hasTimeOff)) {
                                         bgColor = 'bg-purple-50';
                                         borderColor = 'border-purple-300';
                                     } else if (hasLeave) {
@@ -417,6 +435,12 @@ const Calendar = () => {
                                                 <span className={`text-xs font-semibold ${isToday ? 'text-white' : 'text-blue-700'}`}>{leaveCount}</span>
                                             </div>
                                         )}
+                                        {holidayCount > 0 && (
+                                            <div className="flex items-center gap-1">
+                                                <span className={`w-2 h-2 rounded-full ${isToday ? 'bg-white' : 'bg-purple-500'}`}></span>
+                                                <span className={`text-xs font-semibold ${isToday ? 'text-white' : 'text-purple-700'}`}>{holidayCount}</span>
+                                            </div>
+                                        )}
                                         {onDutyCount > 0 && (
                                             <div className="flex items-center gap-1">
                                                 <span className={`w-2 h-2 rounded-full ${isToday ? 'bg-white' : 'bg-green-500'}`}></span>
@@ -436,7 +460,7 @@ const Calendar = () => {
                     </div>
 
                     {/* Legend */}
-                    <div className="mt-6 pt-6 border-t border-gray-200 flex gap-6">
+                    <div className="mt-6 pt-6 border-t border-gray-200 flex gap-6 flex-wrap">
                         <div className="flex items-center gap-2">
                             <span className="w-3 h-3 rounded-full bg-blue-500"></span>
                             <span className="text-sm text-gray-700">Leave</span>
@@ -449,13 +473,17 @@ const Calendar = () => {
                             <span className="w-3 h-3 rounded-full bg-orange-500"></span>
                             <span className="text-sm text-gray-700">Time-Off</span>
                         </div>
+                        <div className="flex items-center gap-2">
+                            <span className="w-3 h-3 rounded-full bg-purple-500"></span>
+                            <span className="text-sm text-gray-700">Holiday</span>
+                        </div>
                     </div>
                 </div>
 
                 {/* Events Sidebar */}
                 <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-6 h-fit">
                     <h3 className="text-lg font-bold text-gray-900 mb-4">
-                        {selectedDate ? `${monthName.split(' ')[0]} ${selectedDate}, ${currentDate.getFullYear()}` : 'Select a date'}
+                        {selectedDate ? formatDateOnly(new Date(currentDate.getFullYear(), currentDate.getMonth(), selectedDate)) : 'Select a date'}
                     </h3>
 
                     <div className="space-y-4">
@@ -500,6 +528,11 @@ const Calendar = () => {
                                                     </p>
                                                 </div>
                                                 <div className="flex items-center gap-2 flex-shrink-0">
+                                                    {data.hasHoliday && (
+                                                        <span className="px-2 py-1 rounded text-xs font-semibold bg-purple-200 text-purple-800">
+                                                            Holiday
+                                                        </span>
+                                                    )}
                                                     {hasLeave && (
                                                         <span className="px-2 py-1 rounded text-xs font-semibold bg-blue-200 text-blue-800">
                                                             Leave
@@ -516,7 +549,7 @@ const Calendar = () => {
                                                         </span>
                                                     )}
                                                     <span className={`text-gray-600 hover:text-gray-900 flex-shrink-0 inline-flex items-center justify-center w-5 h-5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}>
-                                                        ▼
+                                                        <FiChevronDown className="w-4 h-4" />
                                                     </span>
                                                 </div>
                                             </div>
@@ -537,6 +570,8 @@ const Calendar = () => {
                                                             statusBg = 'bg-green-200'; statusText = 'text-green-800';
                                                         } else if (event.type === 'time_off') {
                                                             statusBg = 'bg-orange-200'; statusText = 'text-orange-800';
+                                                        } else if (event.type === 'holiday') {
+                                                            statusBg = 'bg-purple-200'; statusText = 'text-purple-800';
                                                         }
                                                     } else if (event.status === 'Pending') {
                                                         statusBg = 'bg-yellow-200';
@@ -550,7 +585,7 @@ const Calendar = () => {
                                                         <div key={idx} className="bg-white p-2 rounded-md shadow-sm">
                                                             <div className="flex items-center justify-between">
                                                                 <p className="font-semibold text-xs text-gray-800 flex items-center gap-1.5">
-                                                                    {event.type === 'leave' ? `Leave: ${event.title}` : (event.type === 'time_off' ? 'Time-Off' : 'On-Duty')}
+                                                                    {event.type === 'leave' ? `Leave: ${event.title}` : (event.type === 'time_off' ? 'Time-Off' : (event.type === 'holiday' ? `Holiday: ${event.title}` : 'On-Duty'))}
                                                                     {event.type === 'leave' && (event.is_half_day === true || event.is_half_day === 1) && (
                                                                         <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 text-[10px] font-bold uppercase tracking-wide">
                                                                             Half Day
