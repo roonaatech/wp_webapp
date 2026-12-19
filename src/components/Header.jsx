@@ -645,7 +645,7 @@ const Header = () => {
                                     <p className="text-[11px] text-[var(--text-muted)] font-medium">{getRoleDisplayName(user.role)}</p>
                                 </div>
                             </div>
-                            <button className="w-10 h-10 bg-[#1e1b4b] flex items-center justify-center rounded-xl text-[#0ea5e9] font-black border border-[#0ea5e9]/30 shadow-md group-hover:shadow-[#0ea5e9]/20 transition-all transform group-hover:scale-105 active:scale-95 uppercase tracking-tighter">
+                            <button className="w-10 h-10 bg-[#1e1b4b] flex items-center justify-center rounded-xl text-[#0ea5e9] text-2xl leading-none font-black border border-[#0ea5e9]/30 shadow-md group-hover:shadow-[#0ea5e9]/20 transition-all transform group-hover:scale-105 active:scale-95 uppercase tracking-tighter">
                                 {(user.firstname || 'A').charAt(0)}
                             </button>
                         </div>
