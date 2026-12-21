@@ -850,10 +850,11 @@ const Dashboard = () => {
     // Workforce metrics helpers
     const workforce = stats.workforce || {};
     const totalHeadcount = workforce.totalHeadcount || stats.totalUsers || 0;
-    const activeStaff = workforce.activeStaff || totalHeadcount;
+    const activeStaff = workforce.activeStaff ?? totalHeadcount;
+    const inactiveStaff = workforce.inactiveStaff ?? Math.max(0, totalHeadcount - activeStaff);
     const attendanceRate = workforce.attendanceRate || (activeStaff > 0 ? Math.round((stats.presentToday / activeStaff) * 100) : 0);
     const activeSessions = workforce.activeSessions || stats.presentToday || 0;
-    const workModes = workforce.workModes || { Office: totalHeadcount, 'Work from home': 0, Hybrid: 0 };
+    const workModes = workforce.workModes || { Office: activeStaff, 'Work from home': 0, Hybrid: 0 };
     const genderDist = workforce.genderDistribution || { Male: 0, Female: 0, Other: 0, Unassigned: 0 };
     const completedSessionsCount = workforce.completedSessions || 0;
     const onLeaveTodayCount = onLeaveData?.today?.length || 0;
@@ -1215,11 +1216,11 @@ const Dashboard = () => {
                                     </div>
                                 </div>
                                 <div className="text-3xl font-black text-slate-900 tracking-tight">
-                                    {totalHeadcount}
+                                    {activeStaff}
                                 </div>
                                 <div className="flex items-center justify-between text-[11px] text-slate-500 font-semibold mt-2 pt-2 border-t border-slate-50">
-                                    <span className="text-emerald-600 font-bold">{activeStaff} Active</span>
-                                    <span>{totalHeadcount - activeStaff} Inactive</span>
+                                    <span className="text-slate-700 font-bold">{totalHeadcount} Total</span>
+                                    <span>{inactiveStaff} Inactive</span>
                                 </div>
                             </div>
                             )}
@@ -1757,7 +1758,7 @@ const Dashboard = () => {
                                                     <span className="font-black text-slate-900">{workModes['Office'] || 0}</span>
                                                 </div>
                                                 <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                                    <div className="bg-blue-500 h-full rounded-full" style={{ width: `${totalHeadcount > 0 ? ((workModes['Office'] || 0) / totalHeadcount) * 100 : 0}%` }}></div>
+                                                    <div className="bg-blue-500 h-full rounded-full" style={{ width: `${activeStaff > 0 ? ((workModes['Office'] || 0) / activeStaff) * 100 : 0}%` }}></div>
                                                 </div>
 
                                                 <div className="flex items-center justify-between text-xs pt-1">
@@ -1767,7 +1768,7 @@ const Dashboard = () => {
                                                     <span className="font-black text-slate-900">{workModes['Work from home'] || 0}</span>
                                                 </div>
                                                 <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                                    <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${totalHeadcount > 0 ? ((workModes['Work from home'] || 0) / totalHeadcount) * 100 : 0}%` }}></div>
+                                                    <div className="bg-emerald-500 h-full rounded-full" style={{ width: `${activeStaff > 0 ? ((workModes['Work from home'] || 0) / activeStaff) * 100 : 0}%` }}></div>
                                                 </div>
 
                                                 <div className="flex items-center justify-between text-xs pt-1">
@@ -1777,7 +1778,7 @@ const Dashboard = () => {
                                                     <span className="font-black text-slate-900">{workModes['Hybrid'] || 0}</span>
                                                 </div>
                                                 <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                                                    <div className="bg-purple-500 h-full rounded-full" style={{ width: `${totalHeadcount > 0 ? ((workModes['Hybrid'] || 0) / totalHeadcount) * 100 : 0}%` }}></div>
+                                                    <div className="bg-purple-500 h-full rounded-full" style={{ width: `${activeStaff > 0 ? ((workModes['Hybrid'] || 0) / activeStaff) * 100 : 0}%` }}></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1790,7 +1791,7 @@ const Dashboard = () => {
                                         <div>
                                             <div className="flex items-center justify-between mb-2">
                                                 <span className="text-xs font-black uppercase tracking-wider text-slate-400">Gender & Diversity</span>
-                                                <span className="text-[10px] font-bold text-slate-500">{totalHeadcount} Staff</span>
+                                                <span className="text-[10px] font-bold text-slate-500">{activeStaff} Active Staff</span>
                                             </div>
                                             <div className="h-36 relative mt-1">
                                                 <Doughnut data={genderDoughnutData} options={doughnutOptions} />

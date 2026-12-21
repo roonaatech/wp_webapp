@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.15](https://github.com/roonaatech/wp_webapp/compare/v2.19.14...v2.19.15) (2026-12-21)
+
+
+### Bug Fixes
+
+* update workforce metrics to prioritize active staff in dashboard calculations and display ([4928580](https://github.com/roonaatech/wp_webapp/commit/4928580e514fc8eb5487850f91aa01699ed3c219))
+
 ### [2.19.14](https://github.com/roonaatech/wp_webapp/compare/v2.19.13...v2.19.14) (2026-12-19)
 
 
