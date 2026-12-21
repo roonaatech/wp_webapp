@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.16](https://github.com/roonaatech/wp_webapp/compare/v2.19.15...v2.19.16) (2026-12-21)
+
+
+### Code Refactoring
+
+* redesign email templates view from grid cards to grouped data table ([f03248a](https://github.com/roonaatech/wp_webapp/commit/f03248a7878d796fd9a937d3f27e119d420b89e3))
+
 ### [2.19.15](https://github.com/roonaatech/wp_webapp/compare/v2.19.14...v2.19.15) (2026-12-21)
 
 
