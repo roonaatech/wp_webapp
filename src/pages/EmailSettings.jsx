@@ -395,39 +395,115 @@ export default function EmailSettings() {
             ) : (
                 <div className="space-y-6">
                     {!editingTemplate ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {templates.map(template => (
-                                <div key={template.id} className="bg-white rounded-lg shadow hover:shadow-md transition p-6 border border-gray-100 relative">
-                                    <div className="flex justify-between items-start mb-3">
-                                        <h3 className="font-bold text-lg text-gray-800">{template.name}</h3>
-                                        <div className="flex items-center gap-2">
-                                            <label className="relative inline-flex items-center cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    className="sr-only peer"
-                                                    checked={template.is_active}
-                                                    onChange={() => handleToggleStatus(template)}
-                                                />
-                                                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                                            </label>
-                                            <button
-                                                onClick={() => setEditingTemplate(template)}
-                                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-full transition"
-                                                title="Edit Template"
-                                            >
-                                                <FiEdit2 size={18} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <p className="text-xs text-gray-500 font-mono mb-2">{template.slug}</p>
-                                    <p className="text-sm text-gray-600 line-clamp-2">{template.subject}</p>
-                                    <div className="mt-3">
-                                        <span className={`text-xs px-2 py-1 rounded-full font-medium ${template.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                                            {template.is_active ? 'Active' : 'Inactive'}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead className="bg-[#1e1b4b] text-white">
+                                        <tr>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest">Template Name</th>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest">Slug</th>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest">Subject</th>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest">CC Manager</th>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest">Status</th>
+                                            <th className="px-6 py-3.5 text-[10px] font-black uppercase tracking-widest text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {templates.length > 0 ? (() => {
+                                            const GROUP_META = [
+                                                { id: 'leave', label: 'Leave', badge: 'bg-blue-100 text-blue-800 border-blue-200', bar: 'bg-blue-500' },
+                                                { id: 'timeoff', label: 'Time-Off', badge: 'bg-teal-100 text-teal-800 border-teal-200', bar: 'bg-teal-500' },
+                                                { id: 'onduty', label: 'On-Duty', badge: 'bg-purple-100 text-purple-800 border-purple-200', bar: 'bg-purple-500' },
+                                                { id: 'celebrations', label: 'Celebrations & Wishes', badge: 'bg-pink-100 text-pink-800 border-pink-200', bar: 'bg-pink-500' },
+                                                { id: 'onboarding', label: 'Onboarding & Accounts', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', bar: 'bg-emerald-500' },
+                                                { id: 'attendance', label: 'Attendance & Reminders', badge: 'bg-amber-100 text-amber-800 border-amber-200', bar: 'bg-amber-500' },
+                                                { id: 'other', label: 'Other', badge: 'bg-slate-200 text-slate-700 border-slate-300', bar: 'bg-slate-500' }
+                                            ];
+                                            const getGroupId = (tpl) => {
+                                                const s = (tpl.slug || '').toLowerCase();
+                                                if (s.startsWith('leave_') || s.includes('leave')) return 'leave';
+                                                if (s.startsWith('timeoff_') || s.startsWith('time_off') || s.includes('timeoff') || s.includes('time_off')) return 'timeoff';
+                                                if (s.startsWith('onduty_') || s.startsWith('on_duty') || s.includes('onduty') || s.includes('on_duty')) return 'onduty';
+                                                if (s.includes('birthday') || s.includes('anniversary')) return 'celebrations';
+                                                if (s.includes('onboard') || s.includes('welcome') || s.includes('password') || s.includes('invite') || s.includes('account') || s.includes('verify')) return 'onboarding';
+                                                if (s.includes('attendance') || s.includes('reminder') || s.includes('digest')) return 'attendance';
+                                                return 'other';
+                                            };
+                                            const grouped = {};
+                                            templates.forEach((tpl) => {
+                                                const gid = getGroupId(tpl);
+                                                if (!grouped[gid]) grouped[gid] = [];
+                                                grouped[gid].push(tpl);
+                                            });
+                                            return GROUP_META.filter(g => grouped[g.id]?.length).map(group => (
+                                                <React.Fragment key={group.id}>
+                                                    <tr className="bg-slate-50/90 border-t border-slate-200">
+                                                        <td colSpan={6} className="px-6 py-2.5">
+                                                            <div className="flex items-center gap-2.5">
+                                                                <span className={`w-1 h-4 rounded-full ${group.bar}`}></span>
+                                                                <span className="text-xs font-black uppercase tracking-wider text-slate-800">{group.label}</span>
+                                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${group.badge}`}>
+                                                                    {grouped[group.id].length}
+                                                                </span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                    {grouped[group.id].map(template => (
+                                                        <tr key={template.id} className="hover:bg-slate-50/80 transition-colors">
+                                                            <td className="px-6 py-4">
+                                                                <span className="font-semibold text-sm text-gray-900">{template.name}</span>
+                                                            </td>
+                                                            <td className="px-6 py-4">
+                                                                <span className="text-xs text-gray-500 font-mono bg-gray-100 px-2 py-1 rounded">{template.slug}</span>
+                                                            </td>
+                                                            <td className="px-6 py-4 max-w-xs">
+                                                                <p className="text-sm text-gray-600 truncate" title={template.subject}>{template.subject}</p>
+                                                            </td>
+                                                            <td className="px-6 py-4">
+                                                                <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${template.cc_manager ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-gray-100 text-gray-500'}`}>
+                                                                    {template.cc_manager ? 'Yes' : 'No'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-4">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <label className="relative inline-flex items-center cursor-pointer">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            className="sr-only peer"
+                                                                            checked={template.is_active}
+                                                                            onChange={() => handleToggleStatus(template)}
+                                                                        />
+                                                                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                                                                    </label>
+                                                                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${template.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                                                                        {template.is_active ? 'Active' : 'Inactive'}
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-4 text-right">
+                                                                <button
+                                                                    onClick={() => setEditingTemplate(template)}
+                                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition cursor-pointer"
+                                                                    title="Edit Template"
+                                                                >
+                                                                    <FiEdit2 size={14} />
+                                                                    Edit
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </React.Fragment>
+                                            ));
+                                        })() : (
+                                            <tr>
+                                                <td colSpan={6} className="px-6 py-10 text-center text-sm text-gray-500">
+                                                    No email templates found.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     ) : (
                         <div className="bg-white rounded-lg shadow p-6">
