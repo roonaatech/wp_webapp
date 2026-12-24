@@ -1122,12 +1122,16 @@ const ViewEmployeeProfile = () => {
 
             {/* Approval Modal */}
             {isApproveModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-                    <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-2xl max-w-md w-full animate-in fade-in zoom-in-95 duration-200">
-                        <h3 className="text-xl font-black text-[#1e1b4b] mb-2">Approve & Finalize Onboarding</h3>
-                        <p className="text-sm text-slate-500 mb-6">Assign official credentials and system access details to finalize onboarding for this employee.</p>
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white border border-slate-100 rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
+                        <div className="px-6 pt-6 pb-4 border-b border-slate-100 shrink-0">
+                            <h3 className="text-xl font-black text-[#1e1b4b] mb-1">Approve & Finalize Onboarding</h3>
+                            <p className="text-sm text-slate-500">Assign official credentials and system access details to finalize onboarding for this employee.</p>
+                        </div>
 
-                        <form onSubmit={handleApproveSubmit} className="space-y-4" noValidate>
+                        <form onSubmit={handleApproveSubmit} className="flex flex-col flex-1 min-h-0" noValidate>
+                            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Official Email Address <span className="text-rose-500">*</span></label>
                                 <input
@@ -1220,6 +1224,7 @@ const ViewEmployeeProfile = () => {
                                     />
                                 </div>
                                 {approvalErrors.date_of_joining && <p className="text-xs text-rose-500 mt-1 font-bold">{approvalErrors.date_of_joining}</p>}
+                                </div>
                             </div>
 
                             {/* Work Mode Selection */}
@@ -1451,8 +1456,9 @@ const ViewEmployeeProfile = () => {
                                     </div>
                                 )}
                             </div>
+                            </div>
 
-                            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                            <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-white shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => setIsApproveModalOpen(false)}
