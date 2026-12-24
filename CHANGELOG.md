@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.22](https://github.com/roonaatech/wp_webapp/compare/v2.19.21...v2.19.22) (2026-12-24)
+
+
+### Bug Fixes
+
+* fetch and filter only active users for chart reference in Users page ([6bc9981](https://github.com/roonaatech/wp_webapp/commit/6bc9981585a8b8913a65af373423e5591957eb9e))
+
 ### [2.19.21](https://github.com/roonaatech/wp_webapp/compare/v2.19.20...v2.19.21) (2026-12-24)
 
 
