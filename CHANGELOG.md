@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.19](https://github.com/roonaatech/wp_webapp/compare/v2.19.18...v2.19.19) (2026-12-24)
+
+
+### Bug Fixes
+
+* improve layout and responsiveness of employee approval modal in ViewEmployeeProfile ([f7e514f](https://github.com/roonaatech/wp_webapp/commit/f7e514f88339f7cc99cba54b88cd0371fe336ba0))
+
 ### [2.19.18](https://github.com/roonaatech/wp_webapp/compare/v2.19.17...v2.19.18) (2026-12-24)
 
 
