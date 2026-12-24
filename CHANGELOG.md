@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.21](https://github.com/roonaatech/wp_webapp/compare/v2.19.20...v2.19.21) (2026-12-24)
+
+
+### Features
+
+* add blur effect to unexpanded report rows when another row is expanded ([7e9e381](https://github.com/roonaatech/wp_webapp/commit/7e9e3814ce6d03fc3d34c419f296c02e59c789e5))
+
 ### [2.19.20](https://github.com/roonaatech/wp_webapp/compare/v2.19.19...v2.19.20) (2026-12-24)
 
 
