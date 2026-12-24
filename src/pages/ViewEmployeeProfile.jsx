@@ -485,7 +485,8 @@ const ViewEmployeeProfile = () => {
         employee.approving_manager_id &&
         profile.date_of_joining &&
         employee.work_mode &&
-        employee.employment_type
+        employee.employment_type &&
+        (employee.assigned_leave_count || 0) > 0
     );
     const isEffectivelyPendingHrApproval = profile.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
 

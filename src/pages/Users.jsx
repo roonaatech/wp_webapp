@@ -2365,7 +2365,8 @@ const Users = () => {
                                                             u.approving_manager_id &&
                                                             u.profile_info?.date_of_joining &&
                                                             u.work_mode &&
-                                                            u.employment_type
+                                                            u.employment_type &&
+                                                            (u.assigned_leave_count || 0) > 0
                                                         );
                                                         const isPendingHrApproval = u.profile_info?.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
                                                         return (
