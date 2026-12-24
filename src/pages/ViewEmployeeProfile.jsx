@@ -176,20 +176,22 @@ const ViewEmployeeProfile = () => {
             }
             if (!Array.isArray(days)) days = [];
 
+            const doj = response.data.profile_info?.date_of_joining || '';
             setEmployee(response.data);
             setApprovalForm({
-                email: '',
+                email: response.data.email || '',
                 role: response.data.role || '',
                 approving_manager_id: response.data.approving_manager_id || '',
                 abis_access: response.data.abis_access || false,
                 work_mode: response.data.work_mode === 'Regular' ? 'Office' : (response.data.work_mode || 'Office'),
                 hybrid_office_days: days,
                 employment_type: response.data.employment_type || 'Full-time',
-                date_of_joining: response.data.profile_info?.date_of_joining || '',
+                date_of_joining: doj,
                 allocate_leaves: true,
                 casual_leave_days: 6,
                 sick_leave_days: 6
             });
+            setDojDisplay(doj ? isoToDisplayDate(doj) : '');
         } catch (err) {
             console.error('Error fetching employee profile:', err);
             toast.error('Failed to load employee profile.');
@@ -477,6 +479,16 @@ const ViewEmployeeProfile = () => {
         { key: 'photo', label: 'Passport Size Photograph' }
     ];
 
+    const hasAllApprovalDetails = Boolean(
+        employee.email &&
+        employee.role &&
+        employee.approving_manager_id &&
+        profile.date_of_joining &&
+        employee.work_mode &&
+        employee.employment_type
+    );
+    const isEffectivelyPendingHrApproval = profile.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
+
     return (
         <div className="max-w-7xl mx-auto pb-16 font-sans">
             {/* Back Navigation */}
@@ -614,7 +626,7 @@ const ViewEmployeeProfile = () => {
                 </div>
 
                 <div className="flex gap-3 w-full md:w-auto">
-                    {canEdit && profile.onboarding_status === 'Pending_HR_Approval' && (
+                    {canEdit && isEffectivelyPendingHrApproval && (
                         <button
                             onClick={() => setIsApproveModalOpen(true)}
                             className="flex-1 md:flex-none px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition text-sm shadow-sm"

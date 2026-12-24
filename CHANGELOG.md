@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.17](https://github.com/roonaatech/wp_webapp/compare/v2.19.16...v2.19.17) (2026-12-24)
+
+
+### Bug Fixes
+
+* refine HR approval status and update requirements logic based on profile details ([11d89a4](https://github.com/roonaatech/wp_webapp/commit/11d89a4fa7f98bdad3ec55be166c6358a4120b87))
+
 ### [2.19.16](https://github.com/roonaatech/wp_webapp/compare/v2.19.15...v2.19.16) (2026-12-21)
 
 

@@ -2358,17 +2358,32 @@ const Users = () => {
                                                         </p>
                                                         {renderEmploymentTypeBadge(u)}
                                                     </div>
-                                                    {u.profile_info?.onboarding_status === 'Pending_HR_Approval' && (
-                                                        <span className="inline-block mt-0.5 px-2 py-0.5 bg-amber-50 border border-amber-100 text-amber-700 text-[10px] font-bold rounded-md">
-                                                            Pending HR Approval
-                                                        </span>
-                                                    )}
-                                                    {/* Update Required: missing gender, reporting manager, email, date of birth, or declaration */}
-                                                    {((!u.gender || !u.approving_manager_id || !u.email || !u.profile_info?.date_of_birth || !u.profile_info?.consent_given || u.profile_info?.onboarding_status === 'Pending_Candidate') && u.profile_info?.onboarding_status !== 'Pending_HR_Approval') && (
-                                                        <span className="inline-block mt-0.5 px-2 py-0.5 bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-bold rounded-md">
-                                                            Update Required
-                                                        </span>
-                                                    )}
+                                                    {(() => {
+                                                        const hasAllApprovalDetails = Boolean(
+                                                            u.email &&
+                                                            u.role &&
+                                                            u.approving_manager_id &&
+                                                            u.profile_info?.date_of_joining &&
+                                                            u.work_mode &&
+                                                            u.employment_type
+                                                        );
+                                                        const isPendingHrApproval = u.profile_info?.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
+                                                        return (
+                                                            <>
+                                                                {isPendingHrApproval && (
+                                                                    <span className="inline-block mt-0.5 px-2 py-0.5 bg-amber-50 border border-amber-100 text-amber-700 text-[10px] font-bold rounded-md">
+                                                                        Pending HR Approval
+                                                                    </span>
+                                                                )}
+                                                                {/* Update Required: missing gender, reporting manager, email, date of birth, or declaration */}
+                                                                {((!u.gender || !u.approving_manager_id || !u.email || !u.profile_info?.date_of_birth || !u.profile_info?.consent_given || u.profile_info?.onboarding_status === 'Pending_Candidate') && !isPendingHrApproval && u.profile_info?.onboarding_status !== 'Pending_HR_Approval') && (
+                                                                    <span className="inline-block mt-0.5 px-2 py-0.5 bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-bold rounded-md">
+                                                                        Update Required
+                                                                    </span>
+                                                                )}
+                                                            </>
+                                                        );
+                                                    })()}
                                                 </div>
                                             </button>
                                         </td>
