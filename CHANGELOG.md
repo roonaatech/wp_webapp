@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.20](https://github.com/roonaatech/wp_webapp/compare/v2.19.19...v2.19.20) (2026-12-24)
+
+
+### Features
+
+* add collapsible user groupings for missed attendance records ([1909313](https://github.com/roonaatech/wp_webapp/commit/19093138d9b0f3ebb53b94c44923d4e0f4e900fc))
+
 ### [2.19.19](https://github.com/roonaatech/wp_webapp/compare/v2.19.18...v2.19.19) (2026-12-24)
 
 
