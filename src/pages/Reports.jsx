@@ -735,13 +735,20 @@ const Reports = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-200">
-                                    {sortedReports.map((report) => {
+                                    {(() => {
+                                        const hasAnyExpanded = sortedReports.some(r => {
+                                            const k = `${r.type === 'leave' ? 'lv' : r.type === 'timeoff' ? 'to' : 'od'}_${r.id}`;
+                                            return !!expandedRows[k];
+                                        });
+                                        const blurRowClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+                                        return sortedReports.map((report) => {
                                         const isLeave = report.type === 'leave';
                                         const isTimeOff = report.type === 'timeoff';
                                         const isOnDuty = report.type === 'onduty';
                                         const uniqueKey = `${isLeave ? 'lv' : isTimeOff ? 'to' : 'od'}_${report.id}`;
                                         const staffName = `${report.tblstaff?.firstname || 'Unknown'} ${report.tblstaff?.lastname || ''}`.trim();
                                         const isExpanded = !!expandedRows[uniqueKey];
+                                        const isBlurred = hasAnyExpanded && !isExpanded;
 
                                         // compute primary cells
                                         const createdAtVal = report.createdAt || report.created_at || report.created_on || report.created || report.date_created || null;
@@ -764,7 +771,7 @@ const Reports = () => {
 
                                         return (
                                             <React.Fragment key={uniqueKey}>
-                                                <tr className="hover:bg-gray-50 transition-colors group">
+                                                <tr className={`hover:bg-gray-50 transition-all duration-200 group ${isBlurred ? blurRowClass : ''}`}>
                                                     <td className="px-2 py-2 text-sm">
                                                         <button
                                                             onClick={() => toggleRow(uniqueKey)}
@@ -848,7 +855,8 @@ const Reports = () => {
                                                 )}
                                             </React.Fragment>
                                         );
-                                    })}
+                                    });
+                                    })()}
                                 </tbody>
                             </table>
                         )}

@@ -1307,7 +1307,10 @@ const ManualAttendance = () => {
                                                 group.items.push(item);
                                             });
 
-                                            const renderMissedRow = (item, isChild = false) => {
+                                            const hasAnyExpanded = grouped.some(g => g.items.length > 1 && !!expandedMissedUsers[g.userKey]);
+                                            const blurRowClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+
+                                            const renderMissedRow = (item, isChild = false, isBlurred = false) => {
                                                 const isSelected = selectedIds.has(item.id);
                                                 const isApprovedLeave = isItemApprovedLeave(item);
                                                 const isPendingLeave = isItemPendingLeave(item);
@@ -1320,7 +1323,7 @@ const ManualAttendance = () => {
                                                 return (
                                                     <tr
                                                         key={item.id}
-                                                        className={`transition-colors ${isApprovedLeave
+                                                        className={`transition-all duration-200 ${isBlurred ? blurRowClass : ''} ${isApprovedLeave
                                                                 ? 'bg-purple-50/20 hover:bg-purple-50/30'
                                                                 : isPendingLeave
                                                                     ? 'bg-amber-50/25 hover:bg-amber-50/35 border-l-2 border-l-amber-400'
@@ -1581,9 +1584,10 @@ const ManualAttendance = () => {
 
                                             return grouped.map((group) => {
                                                 if (group.items.length === 1) {
-                                                    return renderMissedRow(group.items[0], false);
+                                                    return renderMissedRow(group.items[0], false, hasAnyExpanded);
                                                 }
                                                 const isExpanded = !!expandedMissedUsers[group.userKey];
+                                                const isBlurred = hasAnyExpanded && !isExpanded;
                                                 const actionableItems = group.items.filter(i => !isItemFullDayLeave(i));
                                                 const allGroupSelected = actionableItems.length > 0 && actionableItems.every(i => selectedIds.has(i.id));
                                                 const sortedDates = group.items.map(i => i.date).filter(Boolean).sort();
@@ -1609,7 +1613,7 @@ const ManualAttendance = () => {
                                                     <React.Fragment key={group.userKey}>
                                                         <tr
                                                             onClick={() => toggleMissedUserExpand(group.userKey)}
-                                                            className="bg-indigo-50/25 hover:bg-indigo-50/50 transition-colors cursor-pointer font-medium"
+                                                            className={`transition-all duration-200 cursor-pointer font-medium ${isExpanded ? 'bg-indigo-50/50 hover:bg-indigo-50/60' : 'bg-indigo-50/25 hover:bg-indigo-50/50'} ${isBlurred ? blurRowClass : ''}`}
                                                         >
                                                             <td className="p-3.5 pl-4 text-center" onClick={(e) => e.stopPropagation()}>
                                                                 {actionableItems.length > 0 ? (
@@ -1770,14 +1774,17 @@ const ManualAttendance = () => {
                                             return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
                                         };
 
-                                        const renderSingleRow = (log, isChild = false) => {
+                                        const hasAnyRecentExpanded = grouped.some(g => g.logs.length > 1 && !!expandedRecentUsers[g.userKey]);
+                                        const recentBlurClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+
+                                        const renderSingleRow = (log, isChild = false, isBlurred = false) => {
                                             const isPt = log.employment_type === 'Part-time';
                                             const targetHrs = isPt ? complianceHoursPartTime : complianceHours;
                                             const dur = getDurationMeta(log.check_in_time, log.check_out_time, targetHrs);
                                             return (
                                                 <tr
                                                     key={log.id}
-                                                    className={`${isChild ? 'bg-slate-50/40 hover:bg-indigo-50/20' : 'hover:bg-slate-50/60'} transition-colors`}
+                                                    className={`${isChild ? 'bg-slate-50/40 hover:bg-indigo-50/20' : 'hover:bg-slate-50/60'} ${isBlurred ? recentBlurClass : ''} transition-all duration-200`}
                                                 >
                                                     <td className={`p-3.5 ${isChild ? 'pl-12 border-l-2 border-indigo-200' : 'pl-4'} font-bold text-slate-900`}>
                                                         {isChild ? (
@@ -1834,9 +1841,10 @@ const ManualAttendance = () => {
 
                                         return grouped.map((group) => {
                                             if (group.logs.length === 1) {
-                                                return renderSingleRow(group.logs[0], false);
+                                                return renderSingleRow(group.logs[0], false, hasAnyRecentExpanded);
                                             }
                                             const isExpanded = !!expandedRecentUsers[group.userKey];
+                                            const isBlurred = hasAnyRecentExpanded && !isExpanded;
                                             const isPt = group.employment_type === 'Part-time';
                                             const initials = group.employee_name
                                                 .split(' ')
@@ -1861,7 +1869,7 @@ const ManualAttendance = () => {
                                                 <React.Fragment key={group.userKey}>
                                                     <tr
                                                         onClick={() => toggleRecentUserExpand(group.userKey)}
-                                                        className="bg-indigo-50/20 hover:bg-indigo-50/40 transition-colors cursor-pointer font-medium"
+                                                        className={`transition-all duration-200 cursor-pointer font-medium ${isExpanded ? 'bg-indigo-50/50 hover:bg-indigo-50/60' : 'bg-indigo-50/20 hover:bg-indigo-50/40'} ${isBlurred ? recentBlurClass : ''}`}
                                                     >
                                                         <td className="p-3.5 pl-4">
                                                             <div className="flex items-center gap-2.5">
