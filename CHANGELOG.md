@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.18](https://github.com/roonaatech/wp_webapp/compare/v2.19.17...v2.19.18) (2026-12-24)
+
+
+### Bug Fixes
+
+* include assigned leave count in onboarding approval validation logic ([323357a](https://github.com/roonaatech/wp_webapp/commit/323357aef1febf1a40ffdeccd5641612d66859fc))
+* update pending HR approval logic to include users with no leaves assigned ([8fc73ee](https://github.com/roonaatech/wp_webapp/commit/8fc73ee0ff53a499fb8935dd638d12e4a9b0e911))
+
 ### [2.19.17](https://github.com/roonaatech/wp_webapp/compare/v2.19.16...v2.19.17) (2026-12-24)
 
 
