@@ -2368,7 +2368,10 @@ const Users = () => {
                                                             u.employment_type &&
                                                             (u.assigned_leave_count || 0) > 0
                                                         );
-                                                        const isPendingHrApproval = u.profile_info?.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
+                                                        const hasNoLeavesAssigned = (u.assigned_leave_count || 0) === 0;
+                                                        const isPendingHrApproval =
+                                                            u.profile_info?.onboarding_status !== 'Pending_Candidate' &&
+                                                            ((u.profile_info?.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails) || hasNoLeavesAssigned);
                                                         return (
                                                             <>
                                                                 {isPendingHrApproval && (

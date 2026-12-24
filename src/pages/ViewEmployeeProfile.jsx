@@ -488,7 +488,10 @@ const ViewEmployeeProfile = () => {
         employee.employment_type &&
         (employee.assigned_leave_count || 0) > 0
     );
-    const isEffectivelyPendingHrApproval = profile.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails;
+    const hasNoLeavesAssigned = (employee.assigned_leave_count || 0) === 0;
+    const isEffectivelyPendingHrApproval =
+        profile.onboarding_status !== 'Pending_Candidate' &&
+        ((profile.onboarding_status === 'Pending_HR_Approval' && !hasAllApprovalDetails) || hasNoLeavesAssigned);
 
     return (
         <div className="max-w-7xl mx-auto pb-16 font-sans">
