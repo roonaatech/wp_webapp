@@ -27,7 +27,8 @@ import {
     LuBriefcase,
     LuCalendarCheck,
     LuCalendarOff,
-    LuChevronDown
+    LuChevronDown,
+    LuChevronRight
 } from 'react-icons/lu';
 
 const REASON_OPTIONS = [
@@ -121,6 +122,14 @@ const ManualAttendance = () => {
 
     // History State
     const [recentLogs, setRecentLogs] = useState([]);
+    const [expandedRecentUsers, setExpandedRecentUsers] = useState({});
+    const toggleRecentUserExpand = (userKey) => {
+        setExpandedRecentUsers(prev => ({ ...prev, [userKey]: !prev[userKey] }));
+    };
+    const [expandedMissedUsers, setExpandedMissedUsers] = useState({});
+    const toggleMissedUserExpand = (userKey) => {
+        setExpandedMissedUsers(prev => ({ ...prev, [userKey]: !prev[userKey] }));
+    };
     const [loadingRecent, setLoadingRecent] = useState(false);
 
     // Manual Modal State for adding attendance for any employee
@@ -1256,7 +1265,7 @@ const ManualAttendance = () => {
                                 <table className="w-full text-left border-collapse">
                                     <thead>
                                         <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                            <th className="p-3.5 pl-4 w-10">
+                                            <th className="px-2 py-3 pl-3 w-9">
                                                 <input
                                                     type="checkbox"
                                                     checked={isAllSelected}
@@ -1267,281 +1276,413 @@ const ManualAttendance = () => {
                                                     title={actionableFilteredItems.length === 0 ? "No actionable records to select" : "Select all actionable"}
                                                 />
                                             </th>
-                                            <th className="p-3.5 min-w-[200px]">Employee</th>
-                                            <th className="p-3.5 min-w-[110px]">Date</th>
-                                            <th className="p-3.5 min-w-[160px]">Missed Status</th>
-                                            <th className="p-3.5 min-w-[120px]">Check-In</th>
-                                            <th className="p-3.5 min-w-[120px]">Check-Out</th>
-                                            <th className="p-3.5 min-w-[110px]">Duration</th>
-                                            <th className="p-3.5 min-w-[170px]">Reason</th>
-                                            <th className="p-3.5 min-w-[150px]">Notes</th>
-                                            <th className="p-3.5 pr-4 text-right min-w-[90px]">Action</th>
+                                            <th className="px-2 py-3 min-w-[165px]">Employee</th>
+                                            <th className="px-2 py-3 min-w-[85px]">Date</th>
+                                            <th className="px-2 py-3 min-w-[110px]">Missed Status</th>
+                                            <th className="px-2 py-3 min-w-[100px]">Check-In</th>
+                                            <th className="px-2 py-3 min-w-[100px]">Check-Out</th>
+                                            <th className="px-2 py-3 min-w-[60px]">Duration</th>
+                                            <th className="px-2 py-3 min-w-[130px] max-w-[155px]">Reason</th>
+                                            <th className="px-2 py-3 min-w-[110px] max-w-[150px]">Notes</th>
+                                            <th className="px-2 py-3 pr-3 text-right min-w-[64px]">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-xs">
-                                        {filteredMissedItems.map((item) => {
-                                            const isSelected = selectedIds.has(item.id);
-                                            const isApprovedLeave = isItemApprovedLeave(item);
-                                            const isPendingLeave = isItemPendingLeave(item);
-                                            const isHalfDayLeave = isItemHalfDayLeave(item);
-                                            const isFullDayLeave = isItemFullDayLeave(item);
-                                            const targetHrs = item.target_compliance_hours || (item.employment_type === 'Part-time' ? complianceHoursPartTime : complianceHours);
-                                            const dur = getDurationMeta(item.in_time, item.out_time, targetHrs);
-                                            const isRowSubmitting = submittingRowId === item.id;
+                                        {(() => {
+                                            const grouped = [];
+                                            filteredMissedItems.forEach((item) => {
+                                                const userKey = String(item.staff_id || item.email || item.employee_name);
+                                                let group = grouped.find(g => g.userKey === userKey);
+                                                if (!group) {
+                                                    group = {
+                                                        userKey,
+                                                        employee_name: item.employee_name || 'Unknown',
+                                                        email: item.email || '',
+                                                        avatar: item.avatar,
+                                                        employment_type: item.employment_type,
+                                                        items: []
+                                                    };
+                                                    grouped.push(group);
+                                                }
+                                                group.items.push(item);
+                                            });
 
-                                            return (
-                                                <tr
-                                                    key={item.id}
-                                                    className={`transition-colors ${isApprovedLeave
-                                                            ? 'bg-purple-50/20 hover:bg-purple-50/30'
-                                                            : isPendingLeave
-                                                                ? 'bg-amber-50/25 hover:bg-amber-50/35 border-l-2 border-l-amber-400'
-                                                                : isSelected
-                                                                    ? 'bg-indigo-50/40 hover:bg-indigo-50/60'
-                                                                    : 'hover:bg-slate-50/70'
-                                                        }`}
-                                                >
-                                                    {/* Checkbox */}
-                                                    <td className="p-3.5 pl-4 text-center">
-                                                        {isFullDayLeave ? (
-                                                            <span
-                                                                className="text-slate-300 font-bold text-xs select-none block text-center"
-                                                                title={isApprovedLeave
-                                                                    ? "Employee is on approved full-day leave — update not allowed"
-                                                                    : "Employee is on full-day leave (Pending Approval) — update not allowed"}
-                                                            >
-                                                                —
-                                                            </span>
-                                                        ) : (
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={isSelected}
-                                                                onChange={() => handleToggleRow(item.id)}
-                                                                className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                                                            />
-                                                        )}
-                                                    </td>
+                                            const hasAnyExpanded = grouped.some(g => g.items.length > 1 && !!expandedMissedUsers[g.userKey]);
+                                            const blurRowClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
 
-                                                    {/* Employee Info */}
-                                                    <td className="p-3.5">
-                                                        <div className="flex items-center gap-3">
-                                                            {item.avatar ? (
-                                                                <img
-                                                                    src={`${API_BASE_URL}/${item.avatar}`}
-                                                                    alt={item.employee_name}
-                                                                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
-                                                                    onError={(e) => { e.target.style.display = 'none'; }}
-                                                                />
+                                            const renderMissedRow = (item, isChild = false, isBlurred = false) => {
+                                                const isSelected = selectedIds.has(item.id);
+                                                const isApprovedLeave = isItemApprovedLeave(item);
+                                                const isPendingLeave = isItemPendingLeave(item);
+                                                const isHalfDayLeave = isItemHalfDayLeave(item);
+                                                const isFullDayLeave = isItemFullDayLeave(item);
+                                                const targetHrs = item.target_compliance_hours || (item.employment_type === 'Part-time' ? complianceHoursPartTime : complianceHours);
+                                                const dur = getDurationMeta(item.in_time, item.out_time, targetHrs);
+                                                const isRowSubmitting = submittingRowId === item.id;
+
+                                                return (
+                                                    <tr
+                                                        key={item.id}
+                                                        className={`transition-all duration-200 ${isBlurred ? blurRowClass : ''} ${isApprovedLeave
+                                                                ? 'bg-purple-50/20 hover:bg-purple-50/30'
+                                                                : isPendingLeave
+                                                                    ? 'bg-amber-50/25 hover:bg-amber-50/35 border-l-2 border-l-amber-400'
+                                                                    : isSelected
+                                                                        ? 'bg-indigo-50/40 hover:bg-indigo-50/60'
+                                                                        : isChild
+                                                                            ? 'bg-slate-50/40 hover:bg-indigo-50/20'
+                                                                            : 'hover:bg-slate-50/70'
+                                                            }`}
+                                                    >
+                                                        {/* Checkbox */}
+                                                        <td className={`p-3.5 pl-4 text-center ${isChild ? 'border-l-2 border-indigo-200' : ''}`}>
+                                                            {isFullDayLeave ? (
+                                                                <span
+                                                                    className="text-slate-300 font-bold text-xs select-none block text-center"
+                                                                    title={isApprovedLeave
+                                                                        ? "Employee is on approved full-day leave — update not allowed"
+                                                                        : "Employee is on full-day leave (Pending Approval) — update not allowed"}
+                                                                >
+                                                                    —
+                                                                </span>
                                                             ) : (
-                                                                <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs border border-slate-200">
-                                                                    {item.employee_name.charAt(0) || 'U'}
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={isSelected}
+                                                                    onChange={() => handleToggleRow(item.id)}
+                                                                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                                                />
+                                                            )}
+                                                        </td>
+
+                                                        {/* Employee Info */}
+                                                        <td className={`p-3.5 ${isChild ? 'pl-10' : ''}`}>
+                                                            {isChild ? (
+                                                                <span className="text-slate-400 font-medium text-[11px]">
+                                                                    {formatDateOnly(item.date)}
+                                                                </span>
+                                                            ) : (
+                                                                <div className="flex items-center gap-3">
+                                                                    {item.avatar ? (
+                                                                        <img
+                                                                            src={`${API_BASE_URL}/${item.avatar}`}
+                                                                            alt={item.employee_name}
+                                                                            className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                                                            onError={(e) => { e.target.style.display = 'none'; }}
+                                                                        />
+                                                                    ) : (
+                                                                        <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold flex items-center justify-center text-xs border border-slate-200">
+                                                                            {item.employee_name.charAt(0) || 'U'}
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="min-w-0">
+                                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                                            <p className="font-bold text-slate-900 truncate">
+                                                                                {item.employee_name}
+                                                                            </p>
+                                                                            <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${item.employment_type === 'Part-time'
+                                                                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                                                    : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                                                                }`}>
+                                                                                {item.employment_type === 'Part-time' ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className="text-[11px] text-slate-500 truncate">
+                                                                            {item.email}
+                                                                        </p>
+                                                                    </div>
                                                                 </div>
                                                             )}
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                                    <p className="font-bold text-slate-900 truncate">
-                                                                        {item.employee_name}
-                                                                    </p>
-                                                                    <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${item.employment_type === 'Part-time'
-                                                                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                                                            : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                                                                        }`}>
-                                                                        {item.employment_type === 'Part-time' ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
-                                                                    </span>
-                                                                </div>
-                                                                <p className="text-[11px] text-slate-500 truncate">
-                                                                    {item.email}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-
-                                                    {/* Date */}
-                                                    <td className="p-3.5 font-medium text-slate-700 whitespace-nowrap">
-                                                        {formatDateOnly(item.date)}
-                                                    </td>
-
-                                                    {/* Missed Status */}
-                                                    <td className="p-3.5">
-                                                        {isApprovedLeave ? (
-                                                            <div>
-                                                                <span
-                                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap"
-                                                                    title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
-                                                                >
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
-                                                                    <span>On Leave: {item.leave_info?.leave_type || 'Approved Leave'}</span>
-                                                                </span>
-                                                                {isHalfDayLeave && (
-                                                                    <div className="text-[10px] text-purple-600 font-medium pl-1 mt-0.5">
-                                                                        Half Day
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        ) : isPendingLeave ? (
-                                                            <div>
-                                                                <span
-                                                                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap"
-                                                                    title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
-                                                                >
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                                                    <span>Leave Pending Approval</span>
-                                                                </span>
-                                                                {isHalfDayLeave && (
-                                                                    <div className="text-[10px] text-amber-700 font-semibold pl-1 mt-0.5">
-                                                                        Half Day
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        ) : item.missed_type === 'MISSING_CHECKOUT' ? (
-                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                                                <span>Check-Out Missing</span>
-                                                                {item.existing_check_in_time && (
-                                                                    <span className="text-[10px] text-blue-500">
-                                                                        ({formatTimeOnly(item.existing_check_in_time)})
-                                                                    </span>
-                                                                )}
-                                                            </span>
-                                                        ) : (
-                                                            <div className="flex flex-col gap-1 items-start">
-                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                                                    Missed In & Out
-                                                                </span>
-                                                                {item.has_abis_data && (
-                                                                    <span
-                                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
-                                                                        title={`ABiS Application: Login ${item.abis_login_time ? formatTimeOnly(item.abis_login_time) : '—'}, Logout ${item.abis_logout_time ? formatTimeOnly(item.abis_logout_time) : '—'}`}
-                                                                    >
-                                                                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                                                                        ABiS Timings
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </td>
-
-                                                    {/* If on full-day leave (approved or pending): do not show update controls, show simple leave message */}
-                                                    {isFullDayLeave ? (
-                                                        <td colSpan={6} className="p-3.5 pr-4">
-                                                            <span
-                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${isApprovedLeave
-                                                                        ? 'bg-purple-50/70 text-purple-700 border-purple-200/80'
-                                                                        : 'bg-amber-50/70 text-amber-800 border-amber-200/80'
-                                                                    }`}
-                                                                title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
-                                                            >
-                                                                <LuCalendarOff className="text-xs shrink-0" />
-                                                                <span>
-                                                                    {isApprovedLeave
-                                                                        ? 'Full-day leave approved — Attendance update not required'
-                                                                        : 'Full-day leave pending approval — Update disabled'}
-                                                                </span>
-                                                            </span>
                                                         </td>
-                                                    ) : (
-                                                        <>
-                                                            {/* Check-In Input */}
-                                                            <td className="p-3.5">
+
+                                                        {/* Date */}
+                                                        <td className="p-3.5 font-medium text-slate-700 whitespace-nowrap">
+                                                            {formatDateOnly(item.date)}
+                                                        </td>
+
+                                                        {/* Missed Status */}
+                                                        <td className="p-3.5">
+                                                            {isApprovedLeave ? (
+                                                                <div>
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap"
+                                                                        title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
+                                                                    >
+                                                                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                                                                        <span>On Leave: {item.leave_info?.leave_type || 'Approved Leave'}</span>
+                                                                    </span>
+                                                                    {isHalfDayLeave && (
+                                                                        <div className="text-[10px] text-purple-600 font-medium pl-1 mt-0.5">
+                                                                            Half Day
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : isPendingLeave ? (
+                                                                <div>
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap"
+                                                                        title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
+                                                                    >
+                                                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                                                        <span>Leave Pending Approval</span>
+                                                                    </span>
+                                                                    {isHalfDayLeave && (
+                                                                        <div className="text-[10px] text-amber-700 font-semibold pl-1 mt-0.5">
+                                                                            Half Day
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            ) : item.missed_type === 'MISSING_CHECKOUT' ? (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                                                                    <span>Check-Out Missing</span>
+                                                                    {item.existing_check_in_time && (
+                                                                        <span className="text-[10px] text-blue-500">
+                                                                            ({formatTimeOnly(item.existing_check_in_time)})
+                                                                        </span>
+                                                                    )}
+                                                                </span>
+                                                            ) : (
                                                                 <div className="flex flex-col gap-1 items-start">
-                                                                    <input
-                                                                        type="time"
-                                                                        value={item.in_time}
-                                                                        onChange={(e) => handleRowFieldChange(item.id, 'in_time', e.target.value)}
-                                                                        className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                                                    />
-                                                                    {item.has_abis_data && item.abis_login_time && (
+                                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                                        Missed In & Out
+                                                                    </span>
+                                                                    {item.has_abis_data && (
                                                                         <span
-                                                                            className="text-[10px] text-indigo-600 font-medium whitespace-nowrap"
-                                                                            title={`ABiS Login Time: ${formatTimeOnly(item.abis_login_time)}`}
+                                                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                                                            title={`ABiS Application: Login ${item.abis_login_time ? formatTimeOnly(item.abis_login_time) : '—'}, Logout ${item.abis_logout_time ? formatTimeOnly(item.abis_logout_time) : '—'}`}
                                                                         >
-                                                                            {formatTimeOnly(item.abis_login_time)}
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                                                                            ABiS Timings
                                                                         </span>
                                                                     )}
                                                                 </div>
-                                                            </td>
+                                                            )}
+                                                        </td>
 
-                                                            {/* Check-Out Input */}
-                                                            <td className="p-3.5">
-                                                                <div className="flex flex-col gap-1 items-start">
-                                                                    <input
-                                                                        type="time"
-                                                                        value={item.out_time}
-                                                                        onChange={(e) => handleRowFieldChange(item.id, 'out_time', e.target.value)}
-                                                                        className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                                                    />
-                                                                    {item.has_abis_data && item.abis_logout_time && (
-                                                                        <span
-                                                                            className="text-[10px] text-indigo-600 font-medium whitespace-nowrap"
-                                                                            title={`ABiS Logout Time: ${formatTimeOnly(item.abis_logout_time)}`}
-                                                                        >
-                                                                            {formatTimeOnly(item.abis_logout_time)}
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            </td>
-
-                                                            {/* Calculated Duration */}
-                                                            <td className="p-3.5">
+                                                        {/* If on full-day leave (approved or pending): do not show update controls, show simple leave message */}
+                                                        {isFullDayLeave ? (
+                                                            <td colSpan={6} className="p-3.5 pr-4">
                                                                 <span
-                                                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold ${dur.isCompliant
-                                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                                            : dur.hours > 0
-                                                                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                                                                : 'bg-slate-100 text-slate-400'
+                                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${isApprovedLeave
+                                                                            ? 'bg-purple-50/70 text-purple-700 border-purple-200/80'
+                                                                            : 'bg-amber-50/70 text-amber-800 border-amber-200/80'
                                                                         }`}
-                                                                    title={dur.isCompliant ? `Meets compliance (${dur.targetHours}h)` : `Below compliance threshold (${dur.targetHours}h)`}
+                                                                    title={item.leave_info?.reason ? `Reason: ${item.leave_info.reason}` : undefined}
                                                                 >
-                                                                    {dur.text}
+                                                                    <LuCalendarOff className="text-xs shrink-0" />
+                                                                    <span>
+                                                                        {isApprovedLeave
+                                                                            ? 'Full-day leave approved — Attendance update not required'
+                                                                            : 'Full-day leave pending approval — Update disabled'}
+                                                                    </span>
                                                                 </span>
                                                             </td>
+                                                        ) : (
+                                                            <>
+                                                                {/* Check-In Input */}
+                                                                <td className="p-3.5">
+                                                                    <div className="flex flex-col gap-1 items-start">
+                                                                        <input
+                                                                            type="time"
+                                                                            value={item.in_time}
+                                                                            onChange={(e) => handleRowFieldChange(item.id, 'in_time', e.target.value)}
+                                                                            className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                        />
+                                                                        {item.has_abis_data && item.abis_login_time && (
+                                                                            <span
+                                                                                className="text-[10px] text-indigo-600 font-medium whitespace-nowrap"
+                                                                                title={`ABiS Login Time: ${formatTimeOnly(item.abis_login_time)}`}
+                                                                            >
+                                                                                {formatTimeOnly(item.abis_login_time)}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
 
-                                                            {/* Reason Selector */}
-                                                            <td className="p-3.5">
-                                                                <select
-                                                                    value={item.row_reason}
-                                                                    onChange={(e) => handleRowFieldChange(item.id, 'row_reason', e.target.value)}
-                                                                    className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                                                >
-                                                                    {REASON_OPTIONS.map(opt => (
-                                                                        <option key={opt.value} value={opt.value}>
-                                                                            {opt.label}
-                                                                        </option>
-                                                                    ))}
-                                                                </select>
+                                                                {/* Check-Out Input */}
+                                                                <td className="p-3.5">
+                                                                    <div className="flex flex-col gap-1 items-start">
+                                                                        <input
+                                                                            type="time"
+                                                                            value={item.out_time}
+                                                                            onChange={(e) => handleRowFieldChange(item.id, 'out_time', e.target.value)}
+                                                                            className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                        />
+                                                                        {item.has_abis_data && item.abis_logout_time && (
+                                                                            <span
+                                                                                className="text-[10px] text-indigo-600 font-medium whitespace-nowrap"
+                                                                                title={`ABiS Logout Time: ${formatTimeOnly(item.abis_logout_time)}`}
+                                                                            >
+                                                                                {formatTimeOnly(item.abis_logout_time)}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
+
+                                                                {/* Calculated Duration */}
+                                                                <td className="p-3.5">
+                                                                    <span
+                                                                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold ${dur.isCompliant
+                                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                                                : dur.hours > 0
+                                                                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                                                    : 'bg-slate-100 text-slate-400'
+                                                                            }`}
+                                                                        title={dur.isCompliant ? `Meets compliance (${dur.targetHours}h)` : `Below compliance threshold (${dur.targetHours}h)`}
+                                                                    >
+                                                                        {dur.text}
+                                                                    </span>
+                                                                </td>
+
+                                                                {/* Reason Selector */}
+                                                                <td className="px-2 py-3 max-w-[155px]">
+                                                                    <select
+                                                                        value={item.row_reason}
+                                                                        onChange={(e) => handleRowFieldChange(item.id, 'row_reason', e.target.value)}
+                                                                        className="w-full min-w-0 px-1.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                    >
+                                                                        {REASON_OPTIONS.map(opt => (
+                                                                            <option key={opt.value} value={opt.value}>
+                                                                                {opt.label}
+                                                                            </option>
+                                                                        ))}
+                                                                    </select>
+                                                                </td>
+
+                                                                {/* Notes */}
+                                                                <td className="px-2 py-3 max-w-[150px]">
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder={isPendingLeave ? `Leave pending (${item.leave_info.leave_type})...` : "Remarks / ref..."}
+                                                                        value={item.row_notes}
+                                                                        onChange={(e) => handleRowFieldChange(item.id, 'row_notes', e.target.value)}
+                                                                        className="w-full min-w-0 px-1.5 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                                                    />
+                                                                </td>
+
+                                                                {/* Action: Save Single */}
+                                                                <td className="px-2 py-3 pr-3 text-right">
+                                                                    <button
+                                                                        onClick={() => handleSaveSingleRow(item)}
+                                                                        disabled={isRowSubmitting}
+                                                                        className={`inline-flex items-center justify-center px-3 py-1 text-white font-medium text-xs rounded-lg transition-colors shadow-xs ${isPendingLeave ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
+                                                                            }`}
+                                                                        title={isPendingLeave ? "Save attendance (Note: Employee has pending leave)" : "Save attendance for this employee"}
+                                                                    >
+                                                                        {isRowSubmitting ? (
+                                                                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                                        ) : (
+                                                                            <span>Save</span>
+                                                                        )}
+                                                                    </button>
+                                                                </td>
+                                                            </>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            };
+
+                                            return grouped.map((group) => {
+                                                if (group.items.length === 1) {
+                                                    return renderMissedRow(group.items[0], false, hasAnyExpanded);
+                                                }
+                                                const isExpanded = !!expandedMissedUsers[group.userKey];
+                                                const isBlurred = hasAnyExpanded && !isExpanded;
+                                                const actionableItems = group.items.filter(i => !isItemFullDayLeave(i));
+                                                const allGroupSelected = actionableItems.length > 0 && actionableItems.every(i => selectedIds.has(i.id));
+                                                const sortedDates = group.items.map(i => i.date).filter(Boolean).sort();
+                                                const dateRangeLabel = sortedDates.length > 1
+                                                    ? `${formatDateOnly(sortedDates[0])} – ${formatDateOnly(sortedDates[sortedDates.length - 1])}`
+                                                    : (sortedDates[0] ? formatDateOnly(sortedDates[0]) : '—');
+                                                const isPt = group.employment_type === 'Part-time';
+
+                                                const toggleGroupSelection = (e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedIds(prev => {
+                                                        const next = new Set(prev);
+                                                        if (allGroupSelected) {
+                                                            actionableItems.forEach(i => next.delete(i.id));
+                                                        } else {
+                                                            actionableItems.forEach(i => next.add(i.id));
+                                                        }
+                                                        return next;
+                                                    });
+                                                };
+
+                                                return (
+                                                    <React.Fragment key={group.userKey}>
+                                                        <tr
+                                                            onClick={() => toggleMissedUserExpand(group.userKey)}
+                                                            className={`transition-all duration-200 cursor-pointer font-medium ${isExpanded ? 'bg-indigo-50/50 hover:bg-indigo-50/60' : 'bg-indigo-50/25 hover:bg-indigo-50/50'} ${isBlurred ? blurRowClass : ''}`}
+                                                        >
+                                                            <td className="p-3.5 pl-4 text-center" onClick={(e) => e.stopPropagation()}>
+                                                                {actionableItems.length > 0 ? (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={allGroupSelected}
+                                                                        onChange={toggleGroupSelection}
+                                                                        className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                                                        title="Select all actionable entries for this employee"
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-slate-300 font-bold text-xs">—</span>
+                                                                )}
                                                             </td>
-
-                                                            {/* Notes */}
                                                             <td className="p-3.5">
-                                                                <input
-                                                                    type="text"
-                                                                    placeholder={isPendingLeave ? `Leave pending (${item.leave_info.leave_type})...` : "Remarks / reference..."}
-                                                                    value={item.row_notes}
-                                                                    onChange={(e) => handleRowFieldChange(item.id, 'row_notes', e.target.value)}
-                                                                    className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                                                />
-                                                            </td>
-
-                                                            {/* Action: Save Single */}
-                                                            <td className="p-3.5 pr-4 text-right">
-                                                                <button
-                                                                    onClick={() => handleSaveSingleRow(item)}
-                                                                    disabled={isRowSubmitting}
-                                                                    className={`inline-flex items-center justify-center px-3 py-1 text-white font-medium text-xs rounded-lg transition-colors shadow-xs ${isPendingLeave ? 'bg-amber-600 hover:bg-amber-700' : 'bg-slate-900 hover:bg-slate-800'
-                                                                        }`}
-                                                                    title={isPendingLeave ? "Save attendance (Note: Employee has pending leave)" : "Save attendance for this employee"}
-                                                                >
-                                                                    {isRowSubmitting ? (
-                                                                        <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <div className="text-indigo-600 p-0.5 rounded hover:bg-indigo-100/60 transition">
+                                                                        {isExpanded ? <LuChevronDown size={16} /> : <LuChevronRight size={16} />}
+                                                                    </div>
+                                                                    {group.avatar ? (
+                                                                        <img
+                                                                            src={`${API_BASE_URL}/${group.avatar}`}
+                                                                            alt={group.employee_name}
+                                                                            className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                                                            onError={(e) => { e.target.style.display = 'none'; }}
+                                                                        />
                                                                     ) : (
-                                                                        <span>Save</span>
+                                                                        <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center text-xs border border-indigo-100 shrink-0">
+                                                                            {group.employee_name.charAt(0) || 'U'}
+                                                                        </div>
                                                                     )}
-                                                                </button>
+                                                                    <div className="min-w-0">
+                                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                                            <p className="font-bold text-slate-900 truncate">
+                                                                                {group.employee_name}
+                                                                            </p>
+                                                                            <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${isPt
+                                                                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                                                    : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                                                                }`}>
+                                                                                {isPt ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
+                                                                            </span>
+                                                                            <span className="bg-indigo-100 text-indigo-700 text-[10px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider">
+                                                                                {group.items.length} entries
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className="text-[11px] text-slate-500 truncate">
+                                                                            {group.email}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
                                                             </td>
-                                                        </>
-                                                    )}
-                                                </tr>
-                                            );
-                                        })}
+                                                            <td className="p-3.5 font-medium text-slate-600 whitespace-nowrap text-[11px]">
+                                                                {dateRangeLabel}
+                                                            </td>
+                                                            <td className="p-3.5">
+                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                                    {actionableItems.length} Actionable
+                                                                </span>
+                                                            </td>
+                                                            <td colSpan={6} className="p-3.5 pr-4 text-left text-[11px] text-indigo-600 font-semibold whitespace-nowrap">
+                                                                {isExpanded ? 'Click to collapse entries' : `Click to view & edit ${group.items.length} entries`}
+                                                            </td>
+                                                        </tr>
+                                                        {isExpanded && group.items.map((item) => renderMissedRow(item, true))}
+                                                    </React.Fragment>
+                                                );
+                                            });
+                                        })()}
                                     </tbody>
                                 </table>
                             </div>
@@ -1596,58 +1737,199 @@ const ManualAttendance = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 text-xs">
-                                    {recentLogs.map((log) => {
-                                        const isPt = log.employment_type === 'Part-time';
-                                        const targetHrs = isPt ? complianceHoursPartTime : complianceHours;
-                                        const dur = getDurationMeta(log.check_in_time, log.check_out_time, targetHrs);
-                                        return (
-                                            <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
-                                                <td className="p-3.5 pl-4 font-bold text-slate-900">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span>{log.employee_name}</span>
-                                                        <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${isPt
-                                                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                                                : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                                                            }`}>
-                                                            {isPt ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
+                                    {(() => {
+                                        const grouped = [];
+                                        recentLogs.forEach((log) => {
+                                            const userKey = String(log.staff_id || log.email || log.employee_name);
+                                            let group = grouped.find(g => g.userKey === userKey);
+                                            if (!group) {
+                                                group = {
+                                                    userKey,
+                                                    employee_name: log.employee_name || 'Unknown',
+                                                    email: log.email || '',
+                                                    employment_type: log.employment_type,
+                                                    logs: []
+                                                };
+                                                grouped.push(group);
+                                            }
+                                            group.logs.push(log);
+                                        });
+
+                                        const parseTimeToMins = (t) => {
+                                            if (!t || typeof t !== 'string') return null;
+                                            const match = t.match(/(\d{1,2}):(\d{2})/);
+                                            if (!match) return null;
+                                            let h = parseInt(match[1], 10);
+                                            const m = parseInt(match[2], 10);
+                                            const lower = t.toLowerCase();
+                                            if (lower.includes('pm') && h < 12) h += 12;
+                                            if (lower.includes('am') && h === 12) h = 0;
+                                            return h * 60 + m;
+                                        };
+
+                                        const formatMins = (totalMins) => {
+                                            if (!totalMins || totalMins <= 0) return '—';
+                                            const hrs = Math.floor(totalMins / 60);
+                                            const mins = Math.round(totalMins % 60);
+                                            return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+                                        };
+
+                                        const hasAnyRecentExpanded = grouped.some(g => g.logs.length > 1 && !!expandedRecentUsers[g.userKey]);
+                                        const recentBlurClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+
+                                        const renderSingleRow = (log, isChild = false, isBlurred = false) => {
+                                            const isPt = log.employment_type === 'Part-time';
+                                            const targetHrs = isPt ? complianceHoursPartTime : complianceHours;
+                                            const dur = getDurationMeta(log.check_in_time, log.check_out_time, targetHrs);
+                                            return (
+                                                <tr
+                                                    key={log.id}
+                                                    className={`${isChild ? 'bg-slate-50/40 hover:bg-indigo-50/20' : 'hover:bg-slate-50/60'} ${isBlurred ? recentBlurClass : ''} transition-all duration-200`}
+                                                >
+                                                    <td className={`p-3.5 ${isChild ? 'pl-12 border-l-2 border-indigo-200' : 'pl-4'} font-bold text-slate-900`}>
+                                                        {isChild ? (
+                                                            <span className="text-slate-400 font-medium text-[11px]">Entry #{log.id}</span>
+                                                        ) : (
+                                                            <>
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                    <span>{log.employee_name}</span>
+                                                                    <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${isPt
+                                                                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                                            : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                                                        }`}>
+                                                                        {isPt ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
+                                                                    </span>
+                                                                </div>
+                                                                <span className="block font-normal text-[11px] text-slate-400">
+                                                                    {log.email}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3.5 font-medium text-slate-700 whitespace-nowrap">
+                                                        {formatDateOnly(log.date)}
+                                                    </td>
+                                                    <td className="p-3.5 font-semibold text-slate-800">
+                                                        {log.check_in_time || '—'}
+                                                    </td>
+                                                    <td className="p-3.5 font-semibold text-slate-800">
+                                                        {log.check_out_time || '—'}
+                                                    </td>
+                                                    <td className="p-3.5">
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded text-xs font-bold ${dur.isCompliant ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                                                                }`}
+                                                            title={dur.isCompliant ? `Meets compliance (${dur.targetHours}h)` : `Below compliance threshold (${dur.targetHours}h)`}
+                                                        >
+                                                            {dur.text}
                                                         </span>
-                                                    </div>
-                                                    <span className="block font-normal text-[11px] text-slate-400">
-                                                        {log.email}
-                                                    </span>
-                                                </td>
-                                                <td className="p-3.5 font-medium text-slate-700 whitespace-nowrap">
-                                                    {formatDateOnly(log.date)}
-                                                </td>
-                                                <td className="p-3.5 font-semibold text-slate-800">
-                                                    {log.check_in_time || '—'}
-                                                </td>
-                                                <td className="p-3.5 font-semibold text-slate-800">
-                                                    {log.check_out_time || '—'}
-                                                </td>
-                                                <td className="p-3.5">
-                                                    <span
-                                                        className={`px-2 py-0.5 rounded text-xs font-bold ${dur.isCompliant ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                                                            }`}
-                                                        title={dur.isCompliant ? `Meets compliance (${dur.targetHours}h)` : `Below compliance threshold (${dur.targetHours}h)`}
+                                                    </td>
+                                                    <td className="p-3.5 max-w-xs text-slate-600 truncate" title={log.comments}>
+                                                        {log.comments || 'Manual Regularization'}
+                                                    </td>
+                                                    <td className="p-3.5">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                            Approved
+                                                        </span>
+                                                    </td>
+                                                    <td className="p-3.5 pr-4 text-right text-slate-500 whitespace-nowrap">
+                                                        {formatDateOnly(log.updatedAt)}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        };
+
+                                        return grouped.map((group) => {
+                                            if (group.logs.length === 1) {
+                                                return renderSingleRow(group.logs[0], false, hasAnyRecentExpanded);
+                                            }
+                                            const isExpanded = !!expandedRecentUsers[group.userKey];
+                                            const isBlurred = hasAnyRecentExpanded && !isExpanded;
+                                            const isPt = group.employment_type === 'Part-time';
+                                            const initials = group.employee_name
+                                                .split(' ')
+                                                .filter(Boolean)
+                                                .slice(0, 2)
+                                                .map(w => w[0].toUpperCase())
+                                                .join('') || 'E';
+
+                                            let totalMins = 0;
+                                            let validCount = 0;
+                                            group.logs.forEach((l) => {
+                                                const s = parseTimeToMins(l.check_in_time);
+                                                const e = parseTimeToMins(l.check_out_time);
+                                                if (s !== null && e !== null && e > s) {
+                                                    totalMins += (e - s);
+                                                    validCount++;
+                                                }
+                                            });
+                                            const avgText = validCount > 0 ? formatMins(totalMins / validCount) : null;
+
+                                            return (
+                                                <React.Fragment key={group.userKey}>
+                                                    <tr
+                                                        onClick={() => toggleRecentUserExpand(group.userKey)}
+                                                        className={`transition-all duration-200 cursor-pointer font-medium ${isExpanded ? 'bg-indigo-50/50 hover:bg-indigo-50/60' : 'bg-indigo-50/20 hover:bg-indigo-50/40'} ${isBlurred ? recentBlurClass : ''}`}
                                                     >
-                                                        {dur.text}
-                                                    </span>
-                                                </td>
-                                                <td className="p-3.5 max-w-xs text-slate-600 truncate" title={log.comments}>
-                                                    {log.comments || 'Manual Regularization'}
-                                                </td>
-                                                <td className="p-3.5">
-                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                                        Approved
-                                                    </span>
-                                                </td>
-                                                <td className="p-3.5 pr-4 text-right text-slate-500 whitespace-nowrap">
-                                                    {formatDateOnly(log.updatedAt)}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
+                                                        <td className="p-3.5 pl-4">
+                                                            <div className="flex items-center gap-2.5">
+                                                                <div className="text-indigo-600 p-0.5 rounded hover:bg-indigo-100/60 transition">
+                                                                    {isExpanded ? <LuChevronDown size={15} /> : <LuChevronRight size={15} />}
+                                                                </div>
+                                                                <div className="w-7 h-7 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-[10px] border border-indigo-100 shrink-0">
+                                                                    {initials}
+                                                                </div>
+                                                                <div>
+                                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span className="font-bold text-slate-900">{group.employee_name}</span>
+                                                                        <span className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold ${isPt
+                                                                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                                                : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
+                                                                            }`}>
+                                                                            {isPt ? `PT (${complianceHoursPartTime}h)` : `FT (${complianceHours}h)`}
+                                                                        </span>
+                                                                        <span className="bg-indigo-100 text-indigo-700 text-[10px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider">
+                                                                            {group.logs.length} entries
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="block font-normal text-[11px] text-slate-400">
+                                                                        {group.email}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-3.5 text-slate-300">—</td>
+                                                        <td className="p-3.5 text-slate-300">—</td>
+                                                        <td className="p-3.5 text-slate-300">—</td>
+                                                        <td className="p-3.5">
+                                                            <div className="flex flex-col gap-0.5">
+                                                                <span className="inline-flex w-fit px-2 py-0.5 rounded-lg text-xs font-black bg-indigo-100/70 text-indigo-800">
+                                                                    {formatMins(totalMins)}
+                                                                </span>
+                                                                {avgText && (
+                                                                    <span className="text-[10px] text-slate-400 font-medium pl-0.5">
+                                                                        Avg: {avgText}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-3.5 text-slate-400 italic text-[11px]">
+                                                            {isExpanded ? 'Click to collapse entries' : `Click to view ${group.logs.length} entries`}
+                                                        </td>
+                                                        <td className="p-3.5">
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                                                Approved
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-3.5 pr-4 text-right text-slate-500 whitespace-nowrap">
+                                                            {formatDateOnly(group.logs[0].updatedAt)}
+                                                        </td>
+                                                    </tr>
+                                                    {isExpanded && group.logs.map((log) => renderSingleRow(log, true))}
+                                                </React.Fragment>
+                                            );
+                                        });
+                                    })()}
                                 </tbody>
                             </table>
                         </div>

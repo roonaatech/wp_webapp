@@ -859,9 +859,12 @@ const MonthlySummaryReport = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {paginatedSummary.map((s, idx) => (
+                                    {(() => {
+                                        const hasAnyExpanded = paginatedSummary.some(row => !!expandedRows[row.staff_id]);
+                                        const blurRowClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+                                        return paginatedSummary.map((s, idx) => (
                                         <React.Fragment key={s.staff_id}>
-                                            <tr className={`hover:bg-[#f0f9ff]/50 transition-colors ${expandedRows[s.staff_id] ? 'bg-[#f0f9ff]/30' : ''}`}>
+                                            <tr className={`hover:bg-[#f0f9ff]/50 transition-all duration-200 ${expandedRows[s.staff_id] ? 'bg-[#f0f9ff]/30' : ''} ${hasAnyExpanded && !expandedRows[s.staff_id] ? blurRowClass : ''}`}>
                                                 <td className="px-4 py-3 text-center">
                                                     {s.records && s.records.length > 0 && (
                                                         <button onClick={() => toggleRow(s.staff_id)} className="text-[#0ea5e9] hover:text-blue-700 transition-colors inline-flex items-center font-black">
@@ -1320,7 +1323,8 @@ const MonthlySummaryReport = () => {
                                             );
                                         })()}
                                     </React.Fragment>
-                                    ))}
+                                    ));
+                                    })()}
                                     <tr className="bg-[#1e1b4b]/5 font-black">
                                         <td colSpan={4} className="px-4 py-3 text-sm text-[#1e1b4b] uppercase tracking-widest text-right">Total</td>
                                         {isAttendanceModuleActive && (

@@ -1429,17 +1429,21 @@ const AttendanceReport = () => {
                                         group.logs.push(log);
                                     });
 
+                                    const hasAnyExpanded = groupedLogs.some(g => g.logs.length >= 2 && !!expandedUsers[g.userId]);
+                                    const blurRowClass = 'blur-[2px] opacity-40 hover:blur-0 hover:opacity-85 transition-all duration-200';
+
                                     return groupedLogs.map((group) => {
                                         const emp = group.user || {};
                                         const profile = emp.profile_info || {};
                                         const initials = emp.firstname ? `${emp.firstname[0]}${emp.lastname[0]}`.toUpperCase() : 'EE';
                                         const isExpanded = !!expandedUsers[group.userId];
                                         const hasMultiple = group.logs.length >= 2;
+                                        const isBlurred = hasAnyExpanded && !isExpanded;
 
                                         if (!hasMultiple) {
                                             const log = group.logs[0];
                                             return (
-                                                <tr key={log.id} className="hover:bg-slate-50/50 transition">
+                                                <tr key={log.id} className={`hover:bg-slate-50/50 transition-all duration-200 ${hasAnyExpanded ? blurRowClass : ''}`}>
                                                     {/* Employee info */}
                                                     <td className="px-4 py-2.5">
                                                         <div className="flex items-center gap-3">
@@ -1570,7 +1574,7 @@ const AttendanceReport = () => {
                                                     {/* Parent Row */}
                                                     <tr
                                                         onClick={() => toggleUserExpand(group.userId)}
-                                                        className="bg-indigo-50/20 hover:bg-indigo-50/40 transition cursor-pointer font-medium"
+                                                        className={`transition-all duration-200 cursor-pointer font-medium ${isExpanded ? 'bg-indigo-50/50 hover:bg-indigo-50/60' : 'bg-indigo-50/20 hover:bg-indigo-50/40'} ${isBlurred ? blurRowClass : ''}`}
                                                     >
                                                         <td className="px-4 py-3">
                                                             <div className="flex items-center gap-3">
