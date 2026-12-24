@@ -667,11 +667,11 @@ const Users = () => {
         try {
             const token = localStorage.getItem('token');
             if (!token) return;
-            const response = await axios.get(`${API_BASE_URL}/api/admin/users?limit=all`, {
+            const response = await axios.get(`${API_BASE_URL}/api/admin/users?limit=all&status=active`, {
                 headers: { 'x-access-token': token }
             });
             if (response.data.users) {
-                setAllUsersRef(response.data.users);
+                setAllUsersRef(response.data.users.filter(u => u.active === 1 || u.active === true));
             }
         } catch (error) {
             console.error('Error fetching all users for chart:', error);
