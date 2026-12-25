@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.19.23](https://github.com/roonaatech/wp_webapp/compare/v2.19.22...v2.19.23) (2026-12-25)
+
+
+### Features
+
+* add real-time email uniqueness validation during employee onboarding ([0f4463c](https://github.com/roonaatech/wp_webapp/commit/0f4463c5835618dbe47fe781026d666b28bb4669))
+
 ### [2.19.22](https://github.com/roonaatech/wp_webapp/compare/v2.19.21...v2.19.22) (2026-12-24)
 
 
