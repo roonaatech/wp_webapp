@@ -137,6 +137,61 @@ const OnboardEmployee = () => {
     const [hasDraft, setHasDraft] = useState(false);
     const [onboardingMode, setOnboardingMode] = useState(null); // null, 'manual', or 'self_service'
     const [existingUserDetails, setExistingUserDetails] = useState(null);
+    const [emailCheck, setEmailCheck] = useState({ status: 'idle', existingUser: null }); // idle | checking | available | taken
+    const emailCheckSeqRef = useRef(0);
+
+    useEffect(() => {
+        if (onboardingMode === 'self_service') {
+            setEmailCheck({ status: 'idle', existingUser: null });
+            return;
+        }
+        const emailVal = (formData.email || '').trim();
+        if (!emailVal || !/\S+@\S+\.\S+/.test(emailVal)) {
+            setEmailCheck({ status: 'idle', existingUser: null });
+            return;
+        }
+
+        const seq = ++emailCheckSeqRef.current;
+        setEmailCheck(prev => ({ status: 'checking', existingUser: prev.existingUser }));
+
+        const timer = setTimeout(async () => {
+            try {
+                const token = localStorage.getItem('token');
+                const params = new URLSearchParams({ email: emailVal });
+                if (id) params.append('excludeId', id);
+                const res = await axios.get(`${API_BASE_URL}/api/onboarding/check-email?${params.toString()}`, {
+                    headers: { 'x-access-token': token }
+                });
+                if (seq !== emailCheckSeqRef.current) return;
+
+                if (res.data?.available === false && res.data?.existingUser) {
+                    const ex = res.data.existingUser;
+                    const fullName = `${ex.firstname || ''} ${ex.lastname || ''}`.trim();
+                    setEmailCheck({ status: 'taken', existingUser: ex });
+                    setErrors(prev => ({
+                        ...prev,
+                        email: `This email is already assigned to ${fullName} (#${ex.staffid}${ex.role_name ? ` • ${ex.role_name}` : ''}).`
+                    }));
+                } else {
+                    setEmailCheck({ status: 'available', existingUser: null });
+                    setErrors(prev => {
+                        if (prev.email && prev.email.startsWith('This email is already assigned to')) {
+                            const updated = { ...prev };
+                            delete updated.email;
+                            return updated;
+                        }
+                        return prev;
+                    });
+                }
+            } catch (err) {
+                if (seq !== emailCheckSeqRef.current) return;
+                console.error('Error checking email availability:', err);
+                setEmailCheck({ status: 'idle', existingUser: null });
+            }
+        }, 400);
+
+        return () => clearTimeout(timer);
+    }, [formData.email, id, onboardingMode]);
 
     useEffect(() => {
         const checkPermission = async () => {
@@ -347,8 +402,9 @@ const OnboardEmployee = () => {
             const response = await axios.get(`${API_BASE_URL}/api/roles`, {
                 headers: { 'x-access-token': token }
             });
-            // Filter inactive roles
-            setRoles(response.data.filter(r => r.active));
+            const data = Array.isArray(response.data) ? response.data : (response.data?.roles || []);
+            // Filter inactive roles (treat undefined/1/true as active)
+            setRoles(data.filter(r => r.active !== false && r.active !== 0));
         } catch (err) {
             console.error('Error fetching roles:', err);
             toast.error('Failed to load system roles.');
@@ -361,7 +417,8 @@ const OnboardEmployee = () => {
             const response = await axios.get(`${API_BASE_URL}/api/admin/managers-admins`, {
                 headers: { 'x-access-token': token }
             });
-            setManagers(response.data);
+            const data = Array.isArray(response.data) ? response.data : (response.data?.users || []);
+            setManagers(data);
         } catch (err) {
             console.error('Error fetching managers:', err);
             toast.error('Failed to load reporting managers.');
@@ -545,6 +602,12 @@ const OnboardEmployee = () => {
                 newErrors.email = 'Official primary email is required';
             } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
                 newErrors.email = 'Please provide a valid email address';
+            } else if (emailCheck.status === 'taken' && emailCheck.existingUser) {
+                const ex = emailCheck.existingUser;
+                const fullName = `${ex.firstname || ''} ${ex.lastname || ''}`.trim();
+                newErrors.email = `This email is already assigned to ${fullName} (#${ex.staffid}${ex.role_name ? ` • ${ex.role_name}` : ''}).`;
+            } else if (emailCheck.status === 'checking') {
+                newErrors.email = 'Checking email availability, please wait...';
             } else {
                 delete newErrors.email;
             }
@@ -682,6 +745,20 @@ const OnboardEmployee = () => {
     // Submit Handler
     const handleSubmit = async (e, keepOnPage = false) => {
         if (e && e.preventDefault) e.preventDefault();
+
+        if (onboardingMode !== 'self_service' && emailCheck.status === 'taken' && emailCheck.existingUser) {
+            const ex = emailCheck.existingUser;
+            const fullName = `${ex.firstname || ''} ${ex.lastname || ''}`.trim();
+            const msg = `This email is already assigned to ${fullName} (#${ex.staffid}${ex.role_name ? ` • ${ex.role_name}` : ''}).`;
+            setErrors(prev => ({ ...prev, email: msg }));
+            setActiveTab('system');
+            toast.error(msg);
+            return;
+        }
+        if (onboardingMode !== 'self_service' && emailCheck.status === 'checking') {
+            toast.error('Please wait while we verify email availability.');
+            return;
+        }
 
         const validationErrors = validateAll();
         if (Object.keys(validationErrors).length > 0) {
@@ -1086,9 +1163,40 @@ const OnboardEmployee = () => {
                                                     name="email"
                                                     value={formData.email}
                                                     onChange={handleInputChange}
-                                                    className={`w-full px-4 py-3 rounded-xl border ${errors.email ? 'border-red-500 focus:ring-red-500' : 'border-slate-200 focus:ring-indigo-500'} focus:outline-none focus:ring-2 bg-slate-50/50`}
+                                                    className={`w-full px-4 py-3 rounded-xl border ${
+                                                        errors.email || emailCheck.status === 'taken'
+                                                            ? 'border-red-500 focus:ring-red-500'
+                                                            : emailCheck.status === 'available'
+                                                                ? 'border-emerald-500 focus:ring-emerald-500'
+                                                                : 'border-slate-200 focus:ring-indigo-500'
+                                                    } focus:outline-none focus:ring-2 bg-slate-50/50`}
                                                 />
-                                                {errors.email && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.email}</p>}
+                                                {emailCheck.status === 'checking' && (
+                                                    <p className="text-indigo-600 text-xs mt-1.5 font-semibold flex items-center gap-1.5">
+                                                        <span className="inline-block w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                                                        Checking email availability...
+                                                    </p>
+                                                )}
+                                                {emailCheck.status === 'available' && !errors.email && (
+                                                    <p className="text-emerald-600 text-xs mt-1.5 font-semibold">
+                                                        Email is available.
+                                                    </p>
+                                                )}
+                                                {emailCheck.status === 'taken' && emailCheck.existingUser ? (
+                                                    <div className="mt-1.5 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                                                        <p className="font-bold">Email already in use</p>
+                                                        <p className="mt-0.5">
+                                                            Assigned to <span className="font-bold">{emailCheck.existingUser.firstname} {emailCheck.existingUser.lastname}</span>
+                                                            {' '}(#{emailCheck.existingUser.staffid}
+                                                            {emailCheck.existingUser.role_name ? ` • ${emailCheck.existingUser.role_name}` : ''})
+                                                            <span className={`ml-1.5 inline-flex px-1.5 py-0.2 rounded text-[10px] font-bold ${emailCheck.existingUser.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                                {emailCheck.existingUser.active ? 'Active' : 'Inactive'}
+                                                            </span>
+                                                        </p>
+                                                    </div>
+                                                ) : (
+                                                    errors.email && <p className="text-red-500 text-xs mt-1 font-semibold">{errors.email}</p>
+                                                )}
                                             </div>
                                             <div>
                                                 <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 h-5 leading-5">Secondary Email (Personal)</label>
@@ -1129,7 +1237,7 @@ const OnboardEmployee = () => {
                                                     <option value="">Select Role</option>
                                                     {roles
                                                         .filter(r => {
-                                                            if (!userRoleObj) return true;
+                                                            if (!userRoleObj || userRoleObj.hierarchy_level === undefined || userRoleObj.hierarchy_level === null) return true;
                                                             return r.hierarchy_level >= userRoleObj.hierarchy_level;
                                                         })
                                                         .map(r => (
