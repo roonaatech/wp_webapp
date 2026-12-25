@@ -6,7 +6,8 @@ import { FiSave, FiSettings, FiClock, FiGlobe, FiCalendar, FiBell, FiGift, FiAwa
 import API_BASE_URL from '../config/api.config';
 import ModernLoader from '../components/ModernLoader';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
-import { fetchRoles, getRoleById, canManageSystemSettings } from '../utils/roleUtils';
+import CronSettingsTab from '../components/CronSettingsTab';
+import { fetchRoles, getRoleById, canManageSystemSettings, canManageCrons } from '../utils/roleUtils';
 import { TIMEZONE_OPTIONS } from '../utils/timezone.util';
 import { getAttendanceConfig } from '../utils/attendanceConfig';
 
@@ -57,6 +58,8 @@ export default function Settings() {
     const navigate = useNavigate();
     const [permissionChecked, setPermissionChecked] = useState(false);
     const [hasPermission, setHasPermission] = useState(false);
+    const [canEditSystemSettings, setCanEditSystemSettings] = useState(false);
+    const [canAccessCrons, setCanAccessCrons] = useState(false);
     const [activeTab, setActiveTab] = useState(0);
     const [loading, setLoading] = useState(false);
     const [savingKey, setSavingKey] = useState(null);
@@ -286,123 +289,7 @@ export default function Settings() {
                 }
             ]
         },
-        {
-            category: 'Notifications & Reminders',
-            description: 'Manage automated email reminders for pending requests',
-            icon: <FiBell className="text-yellow-600" />,
-            settings: [
-                {
-                    key: 'enable_pending_request_reminders',
-                    label: 'Enable Pending Request Reminders',
-                    description: 'Send daily automated email reminders to managers for pending requests',
-                    type: 'select',
-                    options: [
-                        { value: 'true', label: 'Enabled' },
-                        { value: 'false', label: 'Disabled' }
-                    ]
-                },
-                {
-                    key: 'pending_request_reminder_days',
-                    label: 'Reminder Delay (Days)',
-                    description: 'Number of days a request must be pending before a reminder is sent',
-                    type: 'number',
-                    min: 1,
-                    max: 30,
-                    step: 1,
-                    unit: 'days',
-                    placeholder: '3'
-                },
-                {
-                    key: 'pending_request_reminder_schedule',
-                    label: 'Reminder Schedule',
-                    description: 'Select the daily time for sending automated email reminders to managers for pending requests',
-                    type: 'cron-time',
-                    placeholder: '0 8 * * *'
-                }
-            ]
-        },
-        {
-            category: 'Birthday Configuration',
-            description: 'Manage settings for employee birthdays and wish emails',
-            icon: <FiGift className="text-pink-500" />,
-            settings: [
-                {
-                    key: 'enable_birthday_notifications',
-                    label: 'Enable Birthday Notifications',
-                    description: 'Master switch for the daily birthday job — wish emails to celebrants and the digest to HR and higher hierarchy users',
-                    type: 'select',
-                    options: [
-                        { value: 'true', label: 'Enabled' },
-                        { value: 'false', label: 'Disabled' }
-                    ]
-                },
-                {
-                    key: 'enable_birthday_wish_emails',
-                    label: 'Send Birthday Wishes to Staff',
-                    description: 'Email the staff member a birthday wish on their birthday, using the "Birthday Wish" template. Disable to send only the HR digest',
-                    type: 'select',
-                    options: [
-                        { value: 'true', label: 'Enabled' },
-                        { value: 'false', label: 'Disabled' }
-                    ]
-                },
-                {
-                    key: 'birthday_notification_schedule',
-                    label: 'Birthday Digest Schedule',
-                    description: 'Select the daily time for sending the birthday digest email (evaluated in application timezone)',
-                    type: 'cron-time',
-                    placeholder: '0 8 * * *'
-                },
-                {
-                    key: 'birthday_digest_recipient_roles',
-                    label: 'Birthday Digest Recipient Roles',
-                    description: 'Every active user in the selected roles receives the daily birthday digest. Leave all unchecked to fall back to Human Resource and higher hierarchy roles',
-                    type: 'multiselect',
-                    emptyHint: 'None selected — falls back to roles with the birthday permission.'
-                }
-            ]
-        },
-        {
-            category: 'Anniversary Configuration',
-            description: 'Manage settings for employee work anniversaries and wish emails',
-            icon: <FiAward className="text-teal-500" />,
-            settings: [
-                {
-                    key: 'enable_anniversary_notifications',
-                    label: 'Enable Work Anniversary Notifications',
-                    description: 'Master switch for the daily work anniversary job — wish emails to celebrants and the digest to HR and higher hierarchy users',
-                    type: 'select',
-                    options: [
-                        { value: 'true', label: 'Enabled' },
-                        { value: 'false', label: 'Disabled' }
-                    ]
-                },
-                {
-                    key: 'enable_anniversary_wish_emails',
-                    label: 'Send Work Anniversary Wishes to Staff',
-                    description: 'Email the staff member a work anniversary wish on their anniversary, using the "Work Anniversary Wish" template. Disable to send only the HR digest',
-                    type: 'select',
-                    options: [
-                        { value: 'true', label: 'Enabled' },
-                        { value: 'false', label: 'Disabled' }
-                    ]
-                },
-                {
-                    key: 'anniversary_notification_schedule',
-                    label: 'Work Anniversary Digest Schedule',
-                    description: 'Select the daily time for sending the work anniversary digest email (evaluated in application timezone)',
-                    type: 'cron-time',
-                    placeholder: '0 8 * * *'
-                },
-                {
-                    key: 'anniversary_digest_recipient_roles',
-                    label: 'Work Anniversary Digest Recipient Roles',
-                    description: 'Every active user in the selected roles receives the daily work anniversary digest. Leave all unchecked to fall back to Human Resource and higher hierarchy roles',
-                    type: 'multiselect',
-                    emptyHint: 'None selected — falls back to roles with the anniversary permission.'
-                }
-            ]
-        }
+        // Cron-related settings (Notifications, Birthdays, Anniversaries) are managed in the dedicated Cron Jobs & Audit Logs tab.
         // Add more categories here in the future
     ];
 
@@ -412,10 +299,12 @@ export default function Settings() {
             try {
                 const allRoles = await fetchRoles(true);
                 setRoles(Array.isArray(allRoles) ? allRoles : []);
-                const role = getRoleById(user.role);
                 const canManage = canManageSystemSettings(user.role);
+                const canCrons = canManageCrons(user.role);
+                setCanEditSystemSettings(canManage);
+                setCanAccessCrons(canCrons);
 
-                if (!canManage) {
+                if (!canManage && !canCrons) {
                     navigate('/unauthorized', { replace: true });
                 } else {
                     setHasPermission(true);
@@ -661,12 +550,25 @@ export default function Settings() {
     }
 
     const isAttendanceDisabled = settings.module_attendance_enabled === 'false' || settings.module_attendance_enabled === false;
-    const activeConfigList = settingsConfig.filter(cat => {
-        if (cat.category === 'Attendance Configuration' && isAttendanceDisabled) {
-            return false;
-        }
-        return true;
-    });
+    const baseConfigList = canEditSystemSettings
+        ? settingsConfig.filter(cat => {
+            if (cat.category === 'Attendance Configuration' && isAttendanceDisabled) {
+                return false;
+            }
+            return true;
+        })
+        : [];
+    const activeConfigList = canAccessCrons
+        ? [
+            ...baseConfigList,
+            {
+                category: 'Cron Jobs & Audit Logs',
+                description: 'Manage cron schedules and view per-user execution audit logs',
+                icon: <FiClock className="text-indigo-600" />,
+                isCronTab: true
+            }
+        ]
+        : baseConfigList;
     const safeActiveTab = Math.min(activeTab, Math.max(0, activeConfigList.length - 1));
 
     return (
@@ -697,7 +599,15 @@ export default function Settings() {
                     {loading && (
                         <ModernLoader size="container" message="Fetching settings..." fullScreen={false} />
                     )}
-                    {activeConfigList[safeActiveTab] && (
+                    {activeConfigList[safeActiveTab]?.isCronTab ? (
+                        <CronSettingsTab
+                            settings={settings}
+                            roles={roles}
+                            savingKey={savingKey}
+                            onSettingChange={handleSettingChange}
+                            onSaveSetting={(key) => saveSetting(key, settings[key])}
+                        />
+                    ) : activeConfigList[safeActiveTab] && (
                         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                             {/* Category Header */}
                             <div className="bg-gradient-to-r from-gray-50 to-gray-100 px-6 py-4 border-b border-gray-200">

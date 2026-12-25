@@ -416,6 +416,29 @@ export default function Holidays() {
                         </button>
 
                         <button
+                            onClick={async () => {
+                                const targetYear = Number(selectedYear) + 1;
+                                if (!window.confirm(`Copy active holidays from ${selectedYear} to ${targetYear} as inactive drafts? Existing dates in ${targetYear} will be skipped.`)) return;
+                                try {
+                                    const token = localStorage.getItem('token');
+                                    const res = await axios.post(`${API_BASE_URL}/api/holidays/copy-to-year`, {
+                                        sourceYear: Number(selectedYear),
+                                        targetYear
+                                    }, { headers: { 'x-access-token': token } });
+                                    toast.success(res.data?.message || `Copied holidays to ${targetYear}`);
+                                    setSelectedYear(targetYear);
+                                    fetchHolidays();
+                                } catch (err) {
+                                    toast.error(err.response?.data?.message || 'Failed to copy holidays.');
+                                }
+                            }}
+                            className="inline-flex items-center gap-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                            title={`Copy active ${selectedYear} holidays to ${Number(selectedYear) + 1} as inactive drafts`}
+                        >
+                            Copy to {Number(selectedYear) + 1}
+                        </button>
+
+                        <button
                             onClick={fetchHolidays}
                             className="inline-flex items-center justify-center p-2 border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 rounded-lg shadow-2xs transition"
                             title="Refresh holidays"

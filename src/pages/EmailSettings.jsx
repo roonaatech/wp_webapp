@@ -58,7 +58,10 @@ export default function EmailSettings() {
         manager_name: 'Jane Smith',
         applied_at: '2026-01-25',
         approver_name: 'Jane Smith',
-        description: 'Testing the email template preview system.'
+        description: 'Testing the email template preview system.',
+        year: '2027',
+        employee_name: 'John Doe',
+        first_name: 'John'
     };
 
     const getPreviewHtml = (body) => {
@@ -424,7 +427,7 @@ export default function EmailSettings() {
                                                 if (s.startsWith('leave_') || s.includes('leave')) return 'leave';
                                                 if (s.startsWith('timeoff_') || s.startsWith('time_off') || s.includes('timeoff') || s.includes('time_off')) return 'timeoff';
                                                 if (s.startsWith('onduty_') || s.startsWith('on_duty') || s.includes('onduty') || s.includes('on_duty')) return 'onduty';
-                                                if (s.includes('birthday') || s.includes('anniversary')) return 'celebrations';
+                                                if (s.includes('birthday') || s.includes('anniversary') || s.includes('new_year') || s.includes('rollover')) return 'celebrations';
                                                 if (s.includes('onboard') || s.includes('welcome') || s.includes('password') || s.includes('invite') || s.includes('account') || s.includes('verify')) return 'onboarding';
                                                 if (s.includes('attendance') || s.includes('reminder') || s.includes('digest')) return 'attendance';
                                                 return 'other';

@@ -312,6 +312,8 @@ const Users = () => {
     const [loadingHistory, setLoadingHistory] = useState({});
     const [attendanceHistory, setAttendanceHistory] = useState({});
     const [loadingAttendance, setLoadingAttendance] = useState({});
+    const [userAvailableYears, setUserAvailableYears] = useState({}); // staffid -> [2026, 2025, ...]
+    const [selectedHistoryYear, setSelectedHistoryYear] = useState({}); // staffid -> year
     const [changeHistory, setChangeHistory] = useState({});
     const [loadingChangeHistory, setLoadingChangeHistory] = useState({});
     const [changeHistoryFilter, setChangeHistoryFilter] = useState({}); // staffid -> 'all' | 'leave' | 'org' | 'profile' | 'attendance'
@@ -679,13 +681,14 @@ const Users = () => {
     };
 
 
-    const fetchLeaveBalance = async (userId) => {
+    const fetchLeaveBalance = async (userId, yearOverride = null) => {
         try {
             setLoadingBalance(prev => ({ ...prev, [userId]: true }));
             const token = localStorage.getItem('token');
             if (!token) return;
 
-            const response = await axios.get(`${API_BASE_URL}/api/leave/user-balance/${userId}`, {
+            const year = yearOverride || selectedHistoryYear[userId] || getCurrentInAppTimezone().full.getFullYear();
+            const response = await axios.get(`${API_BASE_URL}/api/leave/user-balance/${userId}?year=${year}`, {
                 headers: { 'x-access-token': token }
             });
 
@@ -705,14 +708,33 @@ const Users = () => {
         }
     };
 
-    const fetchYearlyHistory = async (userId) => {
+    const fetchUserAvailableYears = async (userId) => {
+        try {
+            const token = localStorage.getItem('token');
+            if (!token) return null;
+            const response = await axios.get(`${API_BASE_URL}/api/admin/users/${userId}/available-years`, {
+                headers: { 'x-access-token': token }
+            });
+            const years = Array.isArray(response.data?.years) ? response.data.years : [];
+            setUserAvailableYears(prev => ({ ...prev, [userId]: years }));
+            const currentYear = getCurrentInAppTimezone().full.getFullYear();
+            const defaultYear = years.includes(currentYear) ? currentYear : (years[0] || currentYear);
+            setSelectedHistoryYear(prev => ({ ...prev, [userId]: prev[userId] || defaultYear }));
+            return { years, defaultYear };
+        } catch (error) {
+            console.error(`Error fetching available years for user ${userId}:`, error);
+            return null;
+        }
+    };
+
+    const fetchYearlyHistory = async (userId, yearOverride = null) => {
         try {
             setLoadingHistory(prev => ({ ...prev, [userId]: true }));
             const token = localStorage.getItem('token');
             if (!token) return;
-            const currentYear = getCurrentInAppTimezone().full.getFullYear();
+            const year = yearOverride || selectedHistoryYear[userId] || getCurrentInAppTimezone().full.getFullYear();
 
-            const response = await axios.get(`${API_BASE_URL}/api/admin/users/${userId}/yearly-history?year=${currentYear}`, {
+            const response = await axios.get(`${API_BASE_URL}/api/admin/users/${userId}/yearly-history?year=${year}`, {
                 headers: { 'x-access-token': token }
             });
 
@@ -732,14 +754,14 @@ const Users = () => {
         }
     };
 
-    const fetchAttendanceHistory = async (userId) => {
+    const fetchAttendanceHistory = async (userId, yearOverride = null) => {
         try {
             setLoadingAttendance(prev => ({ ...prev, [userId]: true }));
             const token = localStorage.getItem('token');
             if (!token) return;
-            const currentYear = getCurrentInAppTimezone().full.getFullYear();
+            const year = yearOverride || selectedHistoryYear[userId] || getCurrentInAppTimezone().full.getFullYear();
 
-            const response = await axios.get(`${API_BASE_URL}/api/admin/users/${userId}/attendance-history?year=${currentYear}`, {
+            const response = await axios.get(`${API_BASE_URL}/api/admin/users/${userId}/attendance-history?year=${year}`, {
                 headers: { 'x-access-token': token }
             });
 
@@ -811,6 +833,9 @@ const Users = () => {
             // Fetch leave balance if not already loaded
             if (!leaveBalances[userId]) {
                 fetchLeaveBalance(userId);
+            }
+            if (!userAvailableYears[userId]) {
+                fetchUserAvailableYears(userId);
             }
             if (!yearlyHistory[userId]) {
                 fetchYearlyHistory(userId);
@@ -2796,10 +2821,35 @@ const Users = () => {
                                                                             <p className="text-xs text-slate-500 italic py-1">No leave types assigned.</p>
                                                                         )}
                                                                     </div>
-                                                                    <h4 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4 border-b pb-2 flex items-center justify-between gap-3">
-                                                                        <div className="flex items-center gap-2">
+                                                                    <h4 className="text-sm font-bold text-gray-800 uppercase tracking-wider mb-4 border-b pb-2 flex items-center justify-between gap-3 flex-wrap">
+                                                                        <div className="flex items-center gap-2.5 flex-wrap">
                                                                             <span className="w-1 h-4 bg-emerald-600 rounded-full"></span>
-                                                                            {getCurrentInAppTimezone().full.getFullYear()} {attendanceEnabled ? 'Leave & Attendance History' : 'Leave History'}
+                                                                            <span>{selectedHistoryYear[u.staffid] || getCurrentInAppTimezone().full.getFullYear()} {attendanceEnabled ? 'Leave & Attendance History' : 'Leave History'}</span>
+                                                                            {(() => {
+                                                                                const availableYears = userAvailableYears[u.staffid] || [];
+                                                                                const activeYear = selectedHistoryYear[u.staffid] || getCurrentInAppTimezone().full.getFullYear();
+                                                                                const options = availableYears.length > 0 ? availableYears : [activeYear];
+                                                                                return (
+                                                                                    <select
+                                                                                        value={activeYear}
+                                                                                        onChange={(e) => {
+                                                                                            const yr = parseInt(e.target.value, 10);
+                                                                                            setSelectedHistoryYear(prev => ({ ...prev, [u.staffid]: yr }));
+                                                                                            fetchLeaveBalance(u.staffid, yr);
+                                                                                            fetchYearlyHistory(u.staffid, yr);
+                                                                                            if (attendanceEnabled) {
+                                                                                                fetchAttendanceHistory(u.staffid, yr);
+                                                                                            }
+                                                                                        }}
+                                                                                        className="ml-1 px-2.5 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer normal-case tracking-normal shadow-xs"
+                                                                                        title="Select year (based on available data)"
+                                                                                    >
+                                                                                        {options.map(yr => (
+                                                                                            <option key={yr} value={yr}>{yr}</option>
+                                                                                        ))}
+                                                                                    </select>
+                                                                                );
+                                                                            })()}
                                                                         </div>
                                                                         {attendanceEnabled && (
                                                                             <div className="flex items-center gap-2 normal-case tracking-normal">
@@ -2857,7 +2907,7 @@ const Users = () => {
                                                                                 </div>
                                                                                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
                                                                                     {Array.from({ length: 12 }).map((_, monthIndex) => {
-                                                                                        const year = getCurrentInAppTimezone().full.getFullYear();
+                                                                                        const year = selectedHistoryYear[u.staffid] || getCurrentInAppTimezone().full.getFullYear();
                                                                                         const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
                                                                                         const firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
                                                                                         const monthName = formatInTimezone(new Date(year, monthIndex, 1), null, { month: 'short' });

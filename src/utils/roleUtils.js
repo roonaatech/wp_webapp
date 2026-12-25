@@ -446,6 +446,15 @@ export const canManageEmailSettings = (roleId) => {
 };
 
 /**
+ * Check if user can manage cron jobs and view cron audit logs (global permission - boolean)
+ */
+export const canManageCrons = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_manage_crons == true;
+};
+
+/**
  * Check if user can manage system settings (enum: none/all)
  */
 export const canManageSystemSettings = (roleId) => {

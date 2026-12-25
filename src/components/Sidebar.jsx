@@ -247,27 +247,27 @@ const Sidebar = () => {
                     onMouseEnter={(e) => handleMouseEnter(to, e)}
                     onMouseLeave={handleMouseLeave}
                     className={`
-                        flex items-center gap-3 px-4 py-2.5 transition-colors duration-200 relative
+                        flex items-center transition-colors duration-200 relative
+                        ${indent && !isCollapsed ? 'gap-2.5 px-3 py-1.5' : 'gap-3 px-4 py-2.5'}
                         ${isCollapsed ? 'justify-center mx-4 rounded-lg' : ''}
                         ${!isCollapsed && active
                             ? (indent
-                                ? 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-8 rounded-r-none soft-arc-active'
+                                ? 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-1 rounded-r-none soft-arc-active'
                                 : 'bg-[var(--bg-primary)] text-[#1e1b4b] font-bold rounded-l-xl ml-4 rounded-r-none soft-arc-active')
                             : ''
                         }
                         ${!isCollapsed && !active
                             ? (indent
-                                ? 'text-slate-300 hover:bg-white/5 hover:text-white rounded-lg ml-8 mr-4'
-                                : 'text-slate-200 hover:bg-white/5 hover:text-white rounded-lg mx-4')
+                                ? 'text-slate-300/85 hover:bg-white/10 hover:text-white rounded-lg ml-1 mr-4'
+                                : 'text-slate-100 hover:bg-white/5 hover:text-white rounded-lg mx-4')
                             : ''
                         }
-                        ${indent && !isCollapsed ? 'text-sm py-2' : ''}
                     `}
                 >
-                    <span className={`${indent && !isCollapsed ? 'text-lg text-slate-300' : 'text-xl'} flex-shrink-0`}>{icon}</span>
+                    <span className={`${indent && !isCollapsed ? 'text-[15px]' : 'text-xl'} ${!isCollapsed && !active && indent ? 'text-slate-400 group-hover:text-cyan-300' : ''} flex-shrink-0 transition-colors`}>{icon}</span>
                     {!isCollapsed && (
                         <>
-                            <span className={`flex-1 tracking-wide ${indent ? 'text-sm font-medium' : 'text-base font-medium'}`}>{label}</span>
+                            <span className={`flex-1 tracking-wide ${indent ? 'text-[13px] font-normal' : 'text-[15px] font-semibold'}`}>{label}</span>
                             {badge !== undefined && badge > 0 && (
                                 <span className="px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm flex-shrink-0 bg-rose-500 text-white">
                                     {badge}
@@ -311,29 +311,35 @@ const Sidebar = () => {
                     onClick={onToggle}
                     className={`
                         w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors duration-200 mx-4 relative
-                        ${isChildActive && !isOpen ? 'text-cyan-400 font-semibold bg-white/5' : 'text-slate-200 hover:bg-white/5 hover:text-white'}
+                        ${isOpen
+                            ? 'bg-white/[0.08] text-white font-semibold'
+                            : isChildActive
+                                ? 'text-cyan-400 font-semibold bg-white/5'
+                                : 'text-slate-100 hover:bg-white/5 hover:text-white font-semibold'}
                     `}
                     style={{ width: 'calc(100% - 2rem)' }}
                 >
-                    <span className={`text-xl flex-shrink-0 ${isChildActive && !isOpen ? 'text-cyan-400' : 'text-slate-300'}`}>{icon}</span>
-                    <span className="font-medium flex-1 tracking-wide text-base text-left">{label}</span>
+                    <span className={`text-xl flex-shrink-0 ${isOpen || isChildActive ? 'text-cyan-300' : 'text-slate-200'}`}>{icon}</span>
+                    <span className="font-semibold flex-1 tracking-wide text-[15px] text-left">{label}</span>
                     {badge !== undefined && badge > 0 && (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-bold shadow-sm bg-rose-500 text-white mr-1.5 flex-shrink-0">
                             {badge}
                         </span>
                     )}
-                    <span className={`transition-transform duration-200 text-slate-400 flex-shrink-0 ${isOpen ? 'rotate-90 text-white' : ''}`}>
+                    <span className={`transition-transform duration-200 flex-shrink-0 ${isOpen ? 'rotate-90 text-cyan-300' : 'text-slate-400'}`}>
                         <LuChevronRight size={16} />
                     </span>
                 </button>
 
-                {/* Submenu Accordion */}
+                {/* Submenu Accordion with Vertical Guide Line */}
                 <div
                     className={`transition-all duration-300 ease-in-out ${
-                        isOpen ? 'max-h-[800px] opacity-100 mt-1 mb-2 space-y-0.5 overflow-visible' : 'max-h-0 opacity-0 overflow-hidden'
+                        isOpen ? 'max-h-[800px] opacity-100 mt-1.5 mb-2.5 overflow-visible' : 'max-h-0 opacity-0 overflow-hidden'
                     }`}
                 >
-                    {children}
+                    <div className="ml-8 pl-2 border-l border-indigo-400/30 space-y-0.5">
+                        {children}
+                    </div>
                 </div>
             </div>
         );
