@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.1](https://github.com/roonaatech/wp_webapp/compare/v2.20.0...v2.20.1) (2026-12-25)
+
+
+### Code Refactoring
+
+* reorder settings menu navigation items in Sidebar component ([0a887de](https://github.com/roonaatech/wp_webapp/commit/0a887de74f67c025ad3cd07c632b11569d4a349f))
+
 ## [2.20.0](https://github.com/roonaatech/wp_webapp/compare/v2.19.23...v2.20.0) (2026-12-25)
 
 
