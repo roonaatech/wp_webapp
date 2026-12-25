@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.2](https://github.com/roonaatech/wp_webapp/compare/v2.20.1...v2.20.2) (2026-12-25)
+
+
+### Code Refactoring
+
+* remove copy holidays to next year feature button from Holidays page ([3f97c40](https://github.com/roonaatech/wp_webapp/commit/3f97c40da8c4d18989e7f82b8bdac0c6d903c44f))
+
 ### [2.20.1](https://github.com/roonaatech/wp_webapp/compare/v2.20.0...v2.20.1) (2026-12-25)
 
 
