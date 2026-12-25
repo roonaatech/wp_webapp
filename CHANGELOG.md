@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.3](https://github.com/roonaatech/wp_webapp/compare/v2.20.2...v2.20.3) (2026-12-25)
+
+
+### Code Refactoring
+
+* combine leave and time-off configuration settings into a single category with section headers ([a28dac8](https://github.com/roonaatech/wp_webapp/commit/a28dac8da76680f34ccb9824cbd6526b2a28db8a))
+
 ### [2.20.2](https://github.com/roonaatech/wp_webapp/compare/v2.20.1...v2.20.2) (2026-12-25)
 
 
