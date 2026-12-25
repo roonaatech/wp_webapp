@@ -379,7 +379,11 @@ export default function CronSettingsTab({ settings, roles, savingKey, onSettingC
                                                             </div>
                                                         );
                                                     })()}
-                                                    {s.type === 'multiselect' && (
+                                                    {s.type === 'multiselect' && (() => {
+                                                        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+                                                        const currentRoleObj = roles.find(r => Number(r.id) === Number(currentUser.role));
+                                                        const currentUserLevel = currentRoleObj?.hierarchy_level ?? 999;
+                                                        return (
                                                         <div className="flex-1 min-w-[220px]">
                                                             <MultiSelectDropdown
                                                                 options={[...roles]
@@ -390,7 +394,8 @@ export default function CronSettingsTab({ settings, roles, savingKey, onSettingC
                                                                     .map(r => ({
                                                                         value: String(r.id),
                                                                         label: r.display_name || r.name,
-                                                                        meta: r.hierarchy_level !== undefined ? `Level ${r.hierarchy_level}` : undefined
+                                                                        meta: r.hierarchy_level !== undefined ? `Level ${r.hierarchy_level}` : undefined,
+                                                                        disabled: (r.hierarchy_level ?? 999) < currentUserLevel
                                                                     }))}
                                                                 selected={
                                                                     settings[s.key]
@@ -402,7 +407,8 @@ export default function CronSettingsTab({ settings, roles, savingKey, onSettingC
                                                                 emptyHint={s.emptyHint}
                                                             />
                                                         </div>
-                                                    )}
+                                                        );
+                                                    })()}
                                                     <button
                                                         type="button"
                                                         disabled={savingKey === s.key}
