@@ -581,23 +581,23 @@ const Sidebar = () => {
                                 onToggle={() => toggleMenu('settings')}
                                 childPaths={settingsPaths}
                             >
+                                {canManageSystemPermission && (
+                                    <NavLink to="/settings" icon={<LuSettings />} label="General Settings" indent={true} />
+                                )}
+                                {canManageServiceAccountsPermission && (
+                                    <NavLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" indent={true} />
+                                )}
                                 {canManageLeaveTypes(user.role) && (
                                     <NavLink to="/leave-types" icon={<LuLayers />} label="Leave Types" indent={true} />
                                 )}
                                 {canManageHolidays(user.role) && (
                                     <NavLink to="/holidays" icon={<LuCalendarHeart />} label="Holidays" indent={true} />
                                 )}
-                                {canManageRolesPermission && (
-                                    <NavLink to="/roles" icon={<LuShield />} label="Roles & Permissions" indent={true} />
-                                )}
-                                {canManageSystemPermission && (
-                                    <NavLink to="/settings" icon={<LuSettings />} label="General Settings" indent={true} />
-                                )}
                                 {canManageEmailPermission && (
                                     <NavLink to="/email-settings" icon={<LuMail />} label="Email Settings" indent={true} />
                                 )}
-                                {canManageServiceAccountsPermission && (
-                                    <NavLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" indent={true} />
+                                {canManageRolesPermission && (
+                                    <NavLink to="/roles" icon={<LuShield />} label="Roles & Permissions" indent={true} />
                                 )}
                                 <NavLink to="/apk" icon={<LuSmartphone />} label="App Distribution" indent={true} />
                             </NavParent>
@@ -693,23 +693,23 @@ const Sidebar = () => {
                                 label="Settings"
                                 childPaths={settingsPaths}
                             >
+                                {canManageSystemPermission && (
+                                    <FlyoutLink to="/settings" icon={<LuSettings />} label="General Settings" />
+                                )}
+                                {canManageServiceAccountsPermission && (
+                                    <FlyoutLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" />
+                                )}
                                 {canManageLeaveTypes(user.role) && (
                                     <FlyoutLink to="/leave-types" icon={<LuLayers />} label="Leave Types" />
                                 )}
                                 {canManageHolidays(user.role) && (
                                     <FlyoutLink to="/holidays" icon={<LuCalendarHeart />} label="Holidays" />
                                 )}
-                                {canManageRolesPermission && (
-                                    <FlyoutLink to="/roles" icon={<LuShield />} label="Roles & Permissions" />
-                                )}
-                                {canManageSystemPermission && (
-                                    <FlyoutLink to="/settings" icon={<LuSettings />} label="General Settings" />
-                                )}
                                 {canManageEmailPermission && (
                                     <FlyoutLink to="/email-settings" icon={<LuMail />} label="Email Settings" />
                                 )}
-                                {canManageServiceAccountsPermission && (
-                                    <FlyoutLink to="/service-accounts" icon={<LuUserCog />} label="Service Accounts" />
+                                {canManageRolesPermission && (
+                                    <FlyoutLink to="/roles" icon={<LuShield />} label="Roles & Permissions" />
                                 )}
                                 <FlyoutLink to="/apk" icon={<LuSmartphone />} label="App Distribution" />
                             </CollapsedGroup>
