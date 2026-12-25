@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.4](https://github.com/roonaatech/wp_webapp/compare/v2.20.3...v2.20.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* consider signature path as valid declaration for profile update checks ([b001a49](https://github.com/roonaatech/wp_webapp/commit/b001a492266f071462d009d0d1bfbbb46d4675c9))
+
 ### [2.20.3](https://github.com/roonaatech/wp_webapp/compare/v2.20.2...v2.20.3) (2026-12-25)
 
 
