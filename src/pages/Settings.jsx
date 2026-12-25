@@ -221,13 +221,47 @@ export default function Settings() {
             ]
         },
         {
-            category: 'Time-Off Configuration',
-            description: 'Manage limitations and rules for Time-Off requests',
-            icon: <FiClock className="text-purple-600" />,
+            category: 'Leave & Time-Off Configuration',
+            description: 'Manage rules, monthly allowances, and restrictions for Leave and Time-Off requests',
+            icon: <FiCalendar className="text-green-600" />,
             settings: [
                 {
+                    type: 'section',
+                    label: 'Leave Rules',
+                    description: 'Date restrictions and monthly paid leave quota',
+                    accent: 'bg-green-500'
+                },
+                {
+                    key: 'leave_past_days_allowed',
+                    label: 'Past Working Days Allowed for Leave Application',
+                    description: 'How many past working days employees can select when applying for leave (0 = only today and future dates; Sundays and holidays excluded)',
+                    type: 'number',
+                    min: 0,
+                    max: 365,
+                    step: 1,
+                    unit: 'days',
+                    placeholder: '0'
+                },
+                {
+                    key: 'allowed_leave_per_month',
+                    label: 'Allowed Leave Per Month',
+                    description: 'Monthly paid leave quota allowed for salary calculation and compliance (default: 1 day)',
+                    type: 'number',
+                    min: 0,
+                    max: 31,
+                    step: 0.5,
+                    unit: 'days',
+                    placeholder: '1'
+                },
+                {
+                    type: 'section',
+                    label: 'Time-Off Rules',
+                    description: 'Daily duration cap, date restrictions, and monthly allowance',
+                    accent: 'bg-purple-500'
+                },
+                {
                     key: 'max_time_off_hours',
-                    label: 'Maximum Hours Per Day',
+                    label: 'Maximum Time-Off Hours Per Day',
                     description: 'Users cannot request more than this duration in a single day',
                     type: 'number',
                     min: 0.5,
@@ -257,35 +291,6 @@ export default function Settings() {
                     step: 0.5,
                     unit: 'hours',
                     placeholder: '2'
-                }
-            ]
-        },
-        {
-            category: 'Leave Configuration',
-            description: 'Manage rules and restrictions for Leave requests',
-            icon: <FiCalendar className="text-green-600" />,
-            settings: [
-                {
-                    key: 'leave_past_days_allowed',
-                    label: 'Past Working Days Allowed for Leave Application',
-                    description: 'How many past working days employees can select when applying for leave (0 = only today and future dates; Sundays and holidays excluded)',
-                    type: 'number',
-                    min: 0,
-                    max: 365,
-                    step: 1,
-                    unit: 'days',
-                    placeholder: '0'
-                },
-                {
-                    key: 'allowed_leave_per_month',
-                    label: 'Allowed Leave Per Month',
-                    description: 'Monthly paid leave quota allowed for salary calculation and compliance (default: 1 day)',
-                    type: 'number',
-                    min: 0,
-                    max: 31,
-                    step: 0.5,
-                    unit: 'days',
-                    placeholder: '1'
                 }
             ]
         },
@@ -640,6 +645,19 @@ export default function Settings() {
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
                                         {activeConfigList[safeActiveTab].settings.map((setting, settingIndex) => (
+                                            setting.type === 'section' ? (
+                                                <tr key={settingIndex} className="bg-slate-50/90 border-t border-slate-200">
+                                                    <td colSpan={3} className="px-6 py-2.5">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <span className={`w-1 h-4 rounded-full ${setting.accent || 'bg-blue-500'}`}></span>
+                                                            <span className="text-xs font-black uppercase tracking-wider text-slate-800">{setting.label}</span>
+                                                            {setting.description && (
+                                                                <span className="text-[11px] text-slate-500 font-medium">— {setting.description}</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ) : (
                                             <tr key={settingIndex} className="hover:bg-gray-50 transition-colors">
                                                 <td className="px-6 py-4">
                                                     <div>
@@ -844,6 +862,7 @@ export default function Settings() {
                                                     </button>
                                                 </td>
                                             </tr>
+                                            )
                                         ))}
                                     </tbody>
                                 </table>
