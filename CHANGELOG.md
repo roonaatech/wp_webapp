@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.20.0](https://github.com/roonaatech/wp_webapp/compare/v2.19.23...v2.20.0) (2026-12-25)
+
+
+### Features
+
+* add cron settings tab and audit logs view for automated system tasks ([a8326a1](https://github.com/roonaatech/wp_webapp/commit/a8326a1e113352338b239b473068119031a87bac))
+
 ### [2.19.23](https://github.com/roonaatech/wp_webapp/compare/v2.19.22...v2.19.23) (2026-12-25)
 
 
