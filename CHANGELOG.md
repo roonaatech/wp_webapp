@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.5](https://github.com/roonaatech/wp_webapp/compare/v2.20.4...v2.20.5) (2026-12-29)
+
+
+### Features
+
+* add role-based permission for app distribution management ([12d1810](https://github.com/roonaatech/wp_webapp/commit/12d1810319841bd96faf4864d94f1710f38a02ca))
+* add support for disabled options and hierarchy-based restrictions in multiselect dropdown ([f776265](https://github.com/roonaatech/wp_webapp/commit/f776265e1abdb5b08741d73d44a30df1aa61c541))
+
 ### [2.20.4](https://github.com/roonaatech/wp_webapp/compare/v2.20.3...v2.20.4) (2026-12-25)
 
 
