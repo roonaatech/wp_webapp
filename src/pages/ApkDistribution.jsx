@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import API_BASE_URL from '../config/api.config';
 import BrandLogo from '../components/BrandLogo';
 import { LuDownload, LuUpload, LuTrash2, LuEye, LuEyeOff, LuSmartphone, LuHistory, LuClock } from "react-icons/lu";
-import { hasAdminPermission } from '../utils/roleUtils';
+import { canManageAppDistribution, fetchRoles } from '../utils/roleUtils';
 import { QRCodeCanvas as QRCode } from 'qrcode.react';
 import { formatInTimezone } from '../utils/timezone.util';
 
@@ -58,7 +58,7 @@ const ApkDistribution = () => {
     // Auth state
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     const token = localStorage.getItem('token');
-    const isAdmin = hasAdminPermission(user.role);
+    const [canManageApk, setCanManageApk] = useState(() => canManageAppDistribution(user.role));
 
     // Form state
     const [file, setFile] = useState(null);
@@ -90,7 +90,20 @@ const ApkDistribution = () => {
     const [, setSettingsVersion] = useState(0);
 
     useEffect(() => {
-        fetchData();
+        const init = async () => {
+            let allowed = canManageAppDistribution(user.role);
+            if (token) {
+                try {
+                    await fetchRoles(true);
+                    allowed = canManageAppDistribution(user.role);
+                } catch {
+                    // keep cached role result
+                }
+            }
+            setCanManageApk(allowed);
+            fetchData(1, allowed);
+        };
+        init();
     }, []);
 
     useEffect(() => {
@@ -145,7 +158,8 @@ const ApkDistribution = () => {
         return () => clearInterval(interval);
     }, [qrExpiresAt, activeQrTab]);
 
-    const fetchData = async (page = 1) => {
+    const fetchData = async (page = 1, canManageOverride = null) => {
+        const allowManage = canManageOverride !== null ? canManageOverride : canManageApk;
         setIsLoading(true);
         try {
             const headers = token ? { 'x-access-token': token } : {};
@@ -162,8 +176,8 @@ const ApkDistribution = () => {
                 }
             }
 
-            // Fetch list if admin
-            if (isAdmin && token) {
+            // Fetch list only if user has App Distribution management permission
+            if (allowManage && token) {
                 const listRes = await axios.get(`${API_BASE_URL}/api/apk/list?page=${page}&limit=5`, { headers });
                 setApkList(listRes.data.data || []);
                 setPagination(listRes.data.pagination || null);
@@ -518,7 +532,7 @@ const ApkDistribution = () => {
                                                 <div className="bg-black/20 rounded-xl p-4 mb-6 max-w-2xl backdrop-blur-sm">
                                                     <div className="flex items-center justify-between mb-2">
                                                         <h3 className="font-semibold text-sm uppercase tracking-wider text-blue-200">Release Notes</h3>
-                                                        {isAdmin && !isEditingReleaseNotes && (
+                                                        {canManageApk && !isEditingReleaseNotes && (
                                                             <button
                                                                 onClick={handleEditReleaseNotes}
                                                                 className="text-blue-200 hover:text-white text-xs px-3 py-1 bg-white/10 hover:bg-white/20 rounded-lg transition-all flex items-center gap-1"
@@ -703,7 +717,7 @@ const ApkDistribution = () => {
                     </div>
 
                     {/* Admin Section */}
-                    {isAdmin && token && (
+                    {canManageApk && token && (
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
                             {/* Upload Form */}
                             <div className="lg:col-span-1">

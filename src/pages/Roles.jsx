@@ -10,6 +10,7 @@ import {
     LuCalendarCheck,
     LuCalendarHeart,
     LuClock,
+    LuSmartphone,
     LuFileCheck,
     LuFileText,
     LuSettings,
@@ -347,6 +348,18 @@ const GLOBAL_GROUPS = [
                 title: 'Manage Module Configuration',
                 description: 'Enable or disable system modules (e.g., Attendance module)',
                 icon: LuBoxes
+            },
+            {
+                key: 'can_manage_crons',
+                title: 'Manage Crons & Audit Logs',
+                description: 'Configure scheduled cron jobs and view per-user execution audit logs',
+                icon: LuClock
+            },
+            {
+                key: 'can_manage_app_distribution',
+                title: 'Manage App Distribution',
+                description: 'Upload new APK versions, view version history, edit release notes, toggle visibility, and delete versions',
+                icon: LuSmartphone
             }
         ]
     }
@@ -395,6 +408,12 @@ const getRolePermissionsList = (role) => {
     }
     if (role.can_manage_modules) {
         list.push({ label: 'Modules', color: 'bg-teal-50 text-teal-700 border-teal-200' });
+    }
+    if (role.can_manage_crons) {
+        list.push({ label: 'Crons & Logs', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' });
+    }
+    if (role.can_manage_app_distribution) {
+        list.push({ label: 'App Distribution', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' });
     }
     if (role.can_manage_system_settings === 'all') {
         list.push({ label: 'System Settings', color: 'bg-blue-50 text-blue-700 border-blue-200' });
@@ -562,6 +581,8 @@ const Roles = () => {
         can_manage_email_settings: false,
         can_manage_system_settings: 'none',
         can_manage_modules: false,
+        can_manage_crons: false,
+        can_manage_app_distribution: false,
         can_access_attendance_portal: false,
         can_manage_attendance: 'none',
         active: true
@@ -663,6 +684,8 @@ const Roles = () => {
                 can_manage_email_settings: role.can_manage_email_settings,
                 can_manage_system_settings: role.can_manage_system_settings,
                 can_manage_modules: Boolean(role.can_manage_modules),
+                can_manage_crons: Boolean(role.can_manage_crons),
+                can_manage_app_distribution: Boolean(role.can_manage_app_distribution),
                 can_access_attendance_portal: role.can_access_attendance_portal || false,
                 can_manage_attendance: role.can_manage_attendance || 'none',
                 active: role.active
@@ -702,6 +725,8 @@ const Roles = () => {
                 can_manage_email_settings: false,
                 can_manage_system_settings: 'none',
                 can_manage_modules: false,
+        can_manage_crons: false,
+        can_manage_app_distribution: false,
                 can_access_attendance_portal: false,
                 can_manage_attendance: 'none',
                 active: true

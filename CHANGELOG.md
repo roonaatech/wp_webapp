@@ -2,6 +2,49 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.5](https://github.com/roonaatech/wp_webapp/compare/v2.20.4...v2.20.5) (2026-12-29)
+
+
+### Features
+
+* add role-based permission for app distribution management ([12d1810](https://github.com/roonaatech/wp_webapp/commit/12d1810319841bd96faf4864d94f1710f38a02ca))
+* add support for disabled options and hierarchy-based restrictions in multiselect dropdown ([f776265](https://github.com/roonaatech/wp_webapp/commit/f776265e1abdb5b08741d73d44a30df1aa61c541))
+
+### [2.20.4](https://github.com/roonaatech/wp_webapp/compare/v2.20.3...v2.20.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* consider signature path as valid declaration for profile update checks ([b001a49](https://github.com/roonaatech/wp_webapp/commit/b001a492266f071462d009d0d1bfbbb46d4675c9))
+
+### [2.20.3](https://github.com/roonaatech/wp_webapp/compare/v2.20.2...v2.20.3) (2026-12-25)
+
+
+### Code Refactoring
+
+* combine leave and time-off configuration settings into a single category with section headers ([a28dac8](https://github.com/roonaatech/wp_webapp/commit/a28dac8da76680f34ccb9824cbd6526b2a28db8a))
+
+### [2.20.2](https://github.com/roonaatech/wp_webapp/compare/v2.20.1...v2.20.2) (2026-12-25)
+
+
+### Code Refactoring
+
+* remove copy holidays to next year feature button from Holidays page ([3f97c40](https://github.com/roonaatech/wp_webapp/commit/3f97c40da8c4d18989e7f82b8bdac0c6d903c44f))
+
+### [2.20.1](https://github.com/roonaatech/wp_webapp/compare/v2.20.0...v2.20.1) (2026-12-25)
+
+
+### Code Refactoring
+
+* reorder settings menu navigation items in Sidebar component ([0a887de](https://github.com/roonaatech/wp_webapp/commit/0a887de74f67c025ad3cd07c632b11569d4a349f))
+
+## [2.20.0](https://github.com/roonaatech/wp_webapp/compare/v2.19.23...v2.20.0) (2026-12-25)
+
+
+### Features
+
+* add cron settings tab and audit logs view for automated system tasks ([a8326a1](https://github.com/roonaatech/wp_webapp/commit/a8326a1e113352338b239b473068119031a87bac))
+
 ### [2.19.23](https://github.com/roonaatech/wp_webapp/compare/v2.19.22...v2.19.23) (2026-12-25)
 
 

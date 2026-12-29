@@ -405,7 +405,8 @@ const ViewEmployeeProfile = () => {
     const missingManager = !employee.approving_manager_id;
     const missingEmail = !employee.email;
     const missingDob = !profile.date_of_birth;
-    const missingDeclaration = !profile.consent_given || profile.onboarding_status === 'Pending_Candidate';
+    const hasDeclaration = Boolean(profile.consent_given || profile.signature_path);
+    const missingDeclaration = !hasDeclaration || profile.onboarding_status === 'Pending_Candidate';
 
     const isUpdateRequired = (missingGender || missingManager || missingEmail || missingDob || missingDeclaration) &&
         profile.onboarding_status !== 'Pending_HR_Approval';
@@ -434,7 +435,7 @@ const ViewEmployeeProfile = () => {
             !!prof.bank_ifsc_code,
             !!prof.bank_name_address,
             !!(employee.educations && employee.educations.length > 0),
-            !!prof.consent_given,
+            !!(prof.consent_given || prof.signature_path),
             !!prof.signature_path
         ];
         const filled = checks.filter(Boolean).length;

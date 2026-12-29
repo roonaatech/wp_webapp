@@ -85,6 +85,8 @@ export default function MultiSelectDropdown({
 
     const toggle = (value) => {
         const val = String(value);
+        const opt = options.find(o => String(o.value) === val);
+        if (opt?.disabled) return;
         onChange(
             selected.includes(val)
                 ? selected.filter(v => v !== val)
@@ -125,14 +127,27 @@ export default function MultiSelectDropdown({
                 <div className="flex flex-shrink-0 gap-3">
                     <button
                         type="button"
-                        onClick={() => onChange(options.map(o => String(o.value)))}
+                        onClick={() => {
+                            const lockedSelected = options
+                                .filter(o => o.disabled && selected.includes(String(o.value)))
+                                .map(o => String(o.value));
+                            const selectableAll = options
+                                .filter(o => !o.disabled)
+                                .map(o => String(o.value));
+                            onChange([...new Set([...lockedSelected, ...selectableAll])]);
+                        }}
                         className="whitespace-nowrap text-[11px] font-semibold text-blue-600 hover:underline"
                     >
                         Select all
                     </button>
                     <button
                         type="button"
-                        onClick={() => onChange([])}
+                        onClick={() => {
+                            const lockedSelected = options
+                                .filter(o => o.disabled && selected.includes(String(o.value)))
+                                .map(o => String(o.value));
+                            onChange(lockedSelected);
+                        }}
                         className="whitespace-nowrap text-[11px] font-semibold text-gray-500 hover:underline"
                     >
                         Clear
@@ -146,18 +161,26 @@ export default function MultiSelectDropdown({
                 ) : (
                     options.map((option) => {
                         const checked = selected.includes(String(option.value));
+                        const isDisabled = Boolean(option.disabled);
                         return (
                             <label
                                 key={option.value}
                                 role="option"
                                 aria-selected={checked}
-                                className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                                aria-disabled={isDisabled}
+                                title={isDisabled ? 'Higher hierarchy role — cannot be modified' : undefined}
+                                className={`flex items-center gap-2.5 px-3 py-1.5 text-sm ${
+                                    isDisabled
+                                        ? 'cursor-not-allowed bg-gray-50/70 text-gray-400 opacity-65'
+                                        : 'cursor-pointer text-gray-700 hover:bg-gray-50'
+                                }`}
                             >
                                 <input
                                     type="checkbox"
                                     checked={checked}
+                                    disabled={isDisabled}
                                     onChange={() => toggle(option.value)}
-                                    className="h-4 w-4 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                    className="h-4 w-4 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
                                 />
                                 <span className="min-w-0 flex-1 truncate" title={option.label}>
                                     {option.label}
