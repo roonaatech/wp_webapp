@@ -455,6 +455,15 @@ export const canManageCrons = (roleId) => {
 };
 
 /**
+ * Check if user can manage App Distribution (upload, edit release notes, visibility, history, delete)
+ */
+export const canManageAppDistribution = (roleId) => {
+    const role = getRoleById(roleId);
+    if (!role) return false;
+    return role.can_manage_app_distribution == true;
+};
+
+/**
  * Check if user can manage system settings (enum: none/all)
  */
 export const canManageSystemSettings = (roleId) => {
