@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [2.20.6](https://github.com/roonaatech/wp_webapp/compare/v2.20.5...v2.20.6) (2027-01-01)
+
+
+### Features
+
+* add manager change template variables and categorization in EmailSettings ([8e7e0be](https://github.com/roonaatech/wp_webapp/commit/8e7e0bef178072e59f5afb95ecbb09e4f4d23be0))
+
 ### [2.20.5](https://github.com/roonaatech/wp_webapp/compare/v2.20.4...v2.20.5) (2026-12-29)
 
 
